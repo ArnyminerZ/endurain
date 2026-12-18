@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Bike, Dog, Footprints, Sailboat, Waves } from '@lucide/vue'
+import { Bike, Dog, Footprints, Route, Sailboat, Waves } from '@lucide/vue'
+
+import { activityBadgeClasses } from '@/components/ui/activity-type-badge'
 
 import {
   activityBadgeCategory,
@@ -21,7 +23,7 @@ import { GEAR_TYPE } from '@/features/gears/utils/gearType'
 const UNKNOWN = 'curling' as ActivityType
 
 describe('activityTypeToGearType', () => {
-  it('maps each activity family to its gear type (v1 parity)', () => {
+  it('maps each activity family to its gear type', () => {
     expect(activityTypeToGearType('ride')).toBe(GEAR_TYPE.BICYCLE)
     expect(activityTypeToGearType('run')).toBe(GEAR_TYPE.SHOES)
     expect(activityTypeToGearType('walk')).toBe(GEAR_TYPE.SHOES)
@@ -105,6 +107,14 @@ describe('activityBadgeCategory', () => {
     expect(activityBadgeCategory('dog_walk')).toBe('hiking')
     expect(activityBadgeCategory('tennis')).toBe('other')
   })
+
+  it('gives multisport its own category instead of the fallback', () => {
+    expect(activityBadgeCategory('multisport')).toBe('multisport')
+    expect(activityBadgeClasses.multisport).toBe(
+      'bg-activity-multisport-bg text-activity-multisport-text',
+    )
+    expect(activityBadgeClasses.multisport).not.toBe(activityBadgeClasses.other)
+  })
 })
 
 describe('presentActivityType', () => {
@@ -126,6 +136,15 @@ describe('presentActivityType', () => {
       icon: Dog,
     })
     expect(presentActivityType('walk').icon).toBe(Footprints)
+  })
+
+  it('gives multisport a dedicated icon, badge and label', () => {
+    expect(presentActivityType('multisport')).toEqual({
+      labelKey: 'activities.types.multisport',
+      badge: 'multisport',
+      icon: Route,
+    })
+    expect(presentActivityType('multisport').icon).not.toBe(presentActivityType('workout').icon)
   })
 
   it('falls back to a generic workout label for unknown types', () => {

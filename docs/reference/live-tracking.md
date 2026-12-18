@@ -11,6 +11,8 @@ Real-time position sharing while a workout is recorded. A client starts a sessio
 
 Contacts (the people emailed at start) are managed with `GET/POST /api/v1/live/contacts` and `DELETE /api/v1/live/contacts/{id}`.
 
+Both creates, `POST /api/v1/live/sessions` and `POST /api/v1/live/contacts`, accept an [`Idempotency-Key`](../integrate/idempotency.md), so a retried request does not start a second session or add the contact twice.
+
 A session that goes quiet for `LIVE_TRACKING_STALE_MINUTES` or outlives `LIVE_TRACKING_MAX_SESSION_HOURS` is ended by the scheduler, with the same result as a stop.
 
 ## Point quality

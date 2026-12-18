@@ -81,7 +81,7 @@ export interface paths {
          *     is answered ``409`` with the running job's ``job_id`` and a ``Content-Location`` naming it.
          *
          *     Send an ``Idempotency-Key`` to make a retry safe: a repeat of the same archive and ``source`` returns the
-         *     original job instead of starting another, and the same key with a different archive is ``409``.
+         *     original job instead of starting another, and the same key with a different archive is ``422``.
          */
         post: operations["create_bulk_import_from_archive"];
         delete?: never;
@@ -119,26 +119,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/activities/exercise-titles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Activity Exercise Titles
-         * @description Return one page of the activity exercise titles.
-         */
-        get: operations["list_activity_exercise_titles"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/activities/feed": {
         parameters: {
             query?: never;
@@ -156,6 +136,39 @@ export interface paths {
          *     Items are summaries: private notes and import metadata are on ``GET /activities/{activity_id}``.
          */
         get: operations["list_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Activity Heatmap
+         * @description Aggregate the authenticated user's own activity routes into a density grid for one map viewport.
+         *
+         *     The viewport is a Web Mercator map view: `zoom` and its edges in degrees. It is divided into square cells of
+         *     `cell_size_px` screen pixels, aligned with the map tiles of that zoom, so a cell stays put when the map pans. A cell
+         *     is 8 pixels wide up to zoom 16; above it the cells of zoom 16 are returned, as smaller ones would be finer than GPS
+         *     positions are. Each cell with a route through it carries its centre and `count`, the number of the caller's
+         *     activities whose route passes through it; an activity that passes a cell several times counts once. `bounds` is the
+         *     box holding every matching route, whatever the viewport, and is `null` when no matching activity has one.
+         *
+         *     Only the caller's own activities count, legs of multisport activities included. Hidden activities and virtual ones
+         *     (virtual run, virtual ride) never count. A `type` keeps an activity of that type and every leg of a multisport
+         *     activity of that type; `start_date` and `end_date` are evaluated in each activity's own timezone. A viewport cannot
+         *     cross the antimeridian (`east` must be greater than `west`) and is `422` when it is wider or taller than 8192 pixels
+         *     at its zoom.
+         */
+        get: operations["read_activity_heatmap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -281,7 +294,7 @@ export interface paths {
         };
         /**
          * Read Activity
-         * @description Read a single activity the requester owns or is permitted to see.
+         * @description Read a single activity the requester owns or is permitted to see, with its likes and comment summary.
          */
         get: operations["read_activity"];
         put?: never;
@@ -302,9 +315,67 @@ export interface paths {
          *
          *     ``If-Match`` with the ETag from the read is required: a request without it is
          *     refused with 428, and a stale tag with 412 rather than silently overwriting
-         *     whoever saved in between.
+         *     whoever saved in between. The answer carries the activity's likes and comment summary, as the read does.
          */
         patch: operations["edit_activity"];
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Activity Comments
+         * @description Return one page of the comments on an activity, newest first.
+         *
+         *     The page is empty when the activity is not readable by the caller. Comments by inactive accounts are left out.
+         */
+        get: operations["list_activity_comments"];
+        put?: never;
+        /**
+         * Post Activity Comment
+         * @description Post a plain-text comment on an activity the caller may read.
+         *
+         *     Not found when the activity is not readable by the caller or either user has blocked the other. Conflict when the
+         *     caller already has the most comments allowed on the activity.
+         */
+        post: operations["post_activity_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Activity Comment
+         * @description Return one comment on an activity.
+         *
+         *     Not found when the activity is not readable by the caller, the comment does not exist, or its author is inactive.
+         */
+        get: operations["read_activity_comment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Activity Comment
+         * @description Delete a comment as its author or as the owner of the activity.
+         *
+         *     Not found when the comment does not exist or the caller is neither its author nor the activity's owner. An owner
+         *     deleting another user's comment is audited.
+         */
+        delete: operations["delete_activity_comment"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/activities/{activity_id}/detail": {
@@ -316,7 +387,7 @@ export interface paths {
         };
         /**
          * Read Activity Detail
-         * @description Return an activity with its laps, sets and workout steps in one read.
+         * @description Return an activity with its laps, sets, workout steps and legs in one read.
          *
          *     Equivalent to reading the activity and each collection separately, with the access decision made
          *     once. The activity carries its ``media`` when the caller owns it, and ``owner`` is the owner's
@@ -324,6 +395,58 @@ export interface paths {
          *     ``If-Match`` when saving it.
          */
         get: operations["read_activity_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Activity File
+         * @description Download one of your activities written as a GPX or TCX file from what the server stores.
+         *
+         *     The file carries the activity's name, samples and, in TCX, its laps; a multisport activity is written with one
+         *     track or activity per leg. It reflects your edits and the server's processing, so it differs from the original
+         *     file. The server keeps no pauses, so a pause is a gap between two samples. GPX holds positioned samples only:
+         *     an activity without a position answers 400. Answers 404 for an activity of another user.
+         */
+        get: operations["export_activity_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Activity File
+         * @description Download the original file of one of your activities, as it was uploaded or synced: FIT, GPX or TCX.
+         *
+         *     Answers 404 for an activity of another user, and for one with no original file: an activity from a provider's
+         *     API, one whose file the server's retention deleted, and a multisport leg, whose file is the multisport
+         *     activity's. The activity detail's `original_file_format` says whether there is one. A file the server records
+         *     but whose bytes are gone from its storage answers 404 with the `original-file-missing` problem type; uploading the
+         *     same file again restores it, and an activity from Garmin Connect can fetch it again with
+         *     `POST /garmin/activities/{activity_id}/refetch-file`.
+         */
+        get: operations["download_activity_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -347,6 +470,89 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/legs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Activity Legs
+         * @description List the legs of a multisport activity the requester owns or is permitted to see.
+         *
+         *     Items are summaries, earliest start first, masked as the same rows are in a list. An activity that is not a
+         *     multisport activity has no legs and answers an empty page. One the caller may not see answers 404, exactly
+         *     like one that does not exist.
+         */
+        get: operations["list_activity_legs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Activity Likes
+         * @description Return one page of the users who liked an activity, newest first.
+         *
+         *     Only the activity's owner and the owner's accepted followers see who liked. The page is empty for everyone
+         *     else, and when the activity is not readable by the caller.
+         */
+        get: operations["list_activity_likes"];
+        put?: never;
+        /**
+         * Create Activity Like
+         * @description Like an activity the caller may read.
+         *
+         *     Not found when the activity is not readable by the caller or either user has blocked the other. Forbidden on the
+         *     caller's own activity. Conflict when the caller already liked it.
+         */
+        post: operations["create_activity_like"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activities/{activity_id}/likes/{like_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Activity Like
+         * @description Return one like on an activity.
+         *
+         *     Not found when the activity is not readable by the caller, the like does not exist, or it is another user's and
+         *     the caller may not see who liked. The caller can always read their own.
+         */
+        get: operations["read_activity_like"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Activity Like
+         * @description Remove the caller's own like.
+         *
+         *     Not found when the like does not exist or is not the caller's.
+         */
+        delete: operations["delete_activity_like"];
         options?: never;
         head?: never;
         patch?: never;
@@ -467,35 +673,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Activity Streams
-         * @description Return one page of the given activity's streams, with the matching total.
-         */
-        get: operations["list_activity_streams"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/activities/{activity_id}/streams/{stream_type}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Activity Stream
-         * @description Get a specific stream type for an activity.
+         * Read Activity Streams
+         * @description Get an activity's streams: its samples on one timeline, a list per channel.
          *
-         *     Not found when the activity has no such stream or is not visible to the
-         *     caller. A single resource that does not exist is a ``404`` rather than
-         *     ``200 null``, and the two cases are indistinguishable so the endpoint cannot
-         *     be used to probe which activities exist.
+         *     Every list is aligned with `offsets_ms`, the sample times in milliseconds from the activity start. A channel the
+         *     activity does not have, or hides from the caller, is `null`. A longer activity is averaged over `max_points`
+         *     equal-time buckets (10000 when omitted); the heart-rate zones always count every sample. The activity is `404`
+         *     when it does not exist or the caller cannot read it, and an activity with no samples has an empty `offsets_ms` and
+         *     every channel `null`.
          */
-        get: operations["read_activity_stream"];
+        get: operations["read_activity_streams"];
         put?: never;
         post?: never;
         delete?: never;
@@ -613,7 +800,7 @@ export interface paths {
          *     nothing and gets the same 200 answer with a null idp_logout_url, and a web client's refresh cookie is cleared
          *     all the same.
          *
-         *     A mobile client sends its refresh token in the JSON body as refresh_token (RFC 7009), never in the Authorization
+         *     A mobile client sends its refresh token in the JSON body as refresh_token, never in the Authorization
          *     header. A web client sends its refresh cookie and no body; a body token sent by a web client is not read.
          */
         post: operations["logout"];
@@ -695,8 +882,7 @@ export interface paths {
          * @description Handles the refresh token process for user sessions.
          *
          *     This endpoint validates the provided refresh token, checks session status, and issues new tokens. A web client sends
-         *     its refresh cookie and no
-         *     body. A mobile client sends its refresh token in the JSON body as refresh_token (RFC 6749 section 6), never in
+         *     its refresh cookie and no body. A mobile client sends its refresh token in the JSON body as refresh_token, never in
          *     the Authorization header; a body token sent by a web client is not read.
          *
          *     A web request carrying an Origin header the server does not allow is refused with 403, since the refresh cookie
@@ -755,6 +941,34 @@ export interface paths {
          *     request or an API worker thread.
          */
         post: operations["garminconnect_retrieve_activities_days"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/garmin/activities/{activity_id}/refetch-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Garminconnect Refetch Activity File
+         * @description Queue fetching the original file of one of your Garmin Connect activities again; a background job runs it.
+         *
+         *     For an activity whose original file is missing: one synced before files were kept, the legs of a multisport
+         *     activity synced on their own before v0.22, which are regrouped under one multisport activity that keeps the file,
+         *     or a file gone from the server's storage (its download answers 404 with `original-file-missing`). An activity that
+         *     still has its file is left as it is. Poll `GET /jobs/{job_id}`: `succeeded` once the activity has its file,
+         *     `failed` when Garmin Connect is not linked or served no file that records the activity. Answers 404 for an
+         *     activity of another user, and 409 for a multisport leg (its file is the multisport activity's), an activity not
+         *     synced from Garmin Connect, a server that keeps no original files, and while another refetch is pending.
+         */
+        post: operations["garminconnect_refetch_activity_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1702,7 +1916,7 @@ export interface paths {
          * Create Identity Provider
          * @description Create a new identity provider.
          *
-         *     Needs the administrator's own step-up verification in step_up.
+         *     Needs the administrator's own step-up verification in `step_up`, as a rogue provider can claim accounts.
          */
         post: operations["create_identity_provider"];
         delete?: never;
@@ -1754,7 +1968,7 @@ export interface paths {
          * Update Identity Provider
          * @description Update an existing identity provider.
          *
-         *     Needs the administrator's own step-up verification in step_up.
+         *     Needs the administrator's own step-up verification in `step_up`, as a rogue provider can claim accounts.
          */
         patch: operations["update_identity_provider"];
         trace?: never;
@@ -1822,8 +2036,8 @@ export interface paths {
          * List Jobs
          * @description List a keyset slice of the background jobs the caller started, newest first.
          *
-         *     Only the kinds the caller's scopes allow are listed, so an API key with ``activities:upload`` sees its
-         *     uploads and imports alone. A job other than an activity upload, refresh or bulk import is listed while its
+         *     Only the kinds the caller's scopes allow are listed, so an API key with ``activities:upload`` alone sees its
+         *     uploads alone. A job other than an activity upload, refresh or bulk import is listed while its
          *     record lasts, which is minutes to hours after it finishes.
          */
         get: operations["list_jobs"];
@@ -1849,9 +2063,10 @@ export interface paths {
          *     ``kind`` says what the job does and which fields it carries. ``Retry-After`` says when to poll again while
          *     the job is not finished. A job the caller did not start, or one whose record has expired, is ``404``; an
          *     account deletion is also readable by any holder of ``users:read-all``. Reading a job needs the scope its kind
-         *     asks for: ``activities:upload`` for an activity upload, refresh or bulk import, ``activities:write`` for a bulk
-         *     edit, ``account:integrations`` for a Garmin Connect link or a Strava link or unlink, ``account`` for a Garmin
-         *     Connect or Strava gear or health sync, ``account:export`` for a profile export or import and
+         *     asks for: ``activities:upload`` for an activity upload; ``activities:write`` for an activity refresh, bulk
+         *     import or bulk edit, or a Garmin Connect activity file refetch; ``gears:write`` for a gear deletion or a Garmin
+         *     Connect or Strava gear sync; ``health:write`` for a Garmin Connect health sync; ``account:integrations`` for a
+         *     Garmin Connect link or a Strava link or unlink; ``account:export`` for a profile export or import; and
          *     ``users:read-all`` for an account deletion.
          */
         get: operations["read_job"];
@@ -2719,10 +2934,39 @@ export interface paths {
          *     response sets a cookie that binds the link to this browser. For a native-app ``redirect`` the app opens
          *     ``authorization_url`` in the system browser, which is not the app's HTTP client: the URL is an Endurain address
          *     with a single-use ticket that lives two minutes, and the browser that opens it receives the binding cookie and is
-         *     redirected to the provider. The callback then returns to ``redirect`` with ``idp_link=success`` or
-         *     ``idp_link=error``.
+         *     redirected to the provider. A native-app link also sends ``code_challenge``, the S256 challenge of a PKCE verifier
+         *     the app keeps; a web link must not send one. A web link is created at the callback, which returns to ``redirect``
+         *     with ``idp_link=success`` or ``idp_link=error``. A native-app link is not: the callback returns to ``redirect``
+         *     with a single-use ``idp_link_code`` (or ``idp_link=error``), and the app creates the link by sending that code and
+         *     its verifier to ``POST /profile/identity-providers/{idp_id}/link/complete`` from the session that started it.
          */
         post: operations["start_idp_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/identity-providers/{idp_id}/link/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Idp Link
+         * @description Complete a native app's identity-provider link with the code the provider's callback returned.
+         *
+         *     The app sends the ``idp_link_code`` from its redirect and the PKCE verifier of the ``code_challenge`` it started
+         *     the link with, from the session that started it. The code lives two minutes and is spent by the first request
+         *     that presents it, whatever the outcome. A code that is unknown, expired, spent, issued for another provider, user
+         *     or session, or sent with the wrong verifier is a 400; a password, MFA or session change since the link started is
+         *     a 403; a provider account already linked is a 409.
+         */
+        post: operations["complete_idp_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3130,26 +3374,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/public/activities/exercise-titles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Public Activity Exercise Titles
-         * @description Return one page of the activity exercise titles via the public endpoint.
-         */
-        get: operations["list_public_activity_exercise_titles"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/public/activities/{activity_id}": {
         parameters: {
             query?: never;
@@ -3183,11 +3407,11 @@ export interface paths {
         };
         /**
          * Read Public Activity Detail
-         * @description Return a shared activity with its laps, sets and workout steps in one read.
+         * @description Return a shared activity with its laps, sets, workout steps and legs in one read.
          *
          *     Answers 404 when the activity does not exist *or* is not public, so it cannot be used to
          *     enumerate which ids exist. A collection the owner hides is an empty page. ``owner`` is the owner's
-         *     public profile, or ``null`` when the server does not share user info publicly.
+         *     name and photo, or ``null`` when the server does not share user info publicly.
          */
         get: operations["read_public_activity_detail"];
         put?: never;
@@ -3210,6 +3434,53 @@ export interface paths {
          * @description Return one page of public laps for an activity exposed via shareable link.
          */
         get: operations["list_public_activity_laps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/activities/{activity_id}/legs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Public Activity Legs
+         * @description List the legs of a public multisport activity.
+         *
+         *     Items are summaries, earliest start first. An activity that is not a multisport activity has no legs and
+         *     answers an empty page. One that is not public answers 404, exactly like one that does not exist, so the
+         *     endpoint cannot be used to enumerate activity ids.
+         */
+        get: operations["list_public_activity_legs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/activities/{activity_id}/owner-photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Public Activity Owner Photo
+         * @description Serve the owner's photo of a shared activity, the URL the public detail gives as `owner.photo_path`.
+         *
+         *     Answers 404 when the token is invalid, the activity is no longer shared, the server does not share user info
+         *     or the owner has no photo, alike.
+         */
+        get: operations["read_public_activity_owner_photo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3246,34 +3517,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Public Activity Streams
-         * @description Return one page of a publicly shared activity's streams, with the matching total.
-         */
-        get: operations["list_public_activity_streams"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/public/activities/{activity_id}/streams/{stream_type}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read Public Activity Stream
-         * @description Get a public stream by type for an activity.
+         * Read Public Activity Streams
+         * @description Get the streams of a publicly shared activity: its samples on one timeline, a list per channel.
          *
-         *     Not found when the activity has no such stream, is not public, or public links
-         *     are disabled. The cases are indistinguishable on purpose, since this endpoint
-         *     is unauthenticated.
+         *     The shape and `max_points` are those of the authenticated route, except that an omitted `max_points` is 2000, not
+         *     10000. A channel the owner hides is `null`. The activity is `404` when it is not public, public links are
+         *     disabled or it does not exist, indistinguishably, since this endpoint is unauthenticated.
          */
-        get: operations["read_public_activity_stream"];
+        get: operations["read_public_activity_streams"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3382,6 +3633,15 @@ export interface paths {
          *
          *     This endpoint processes the OAuth authorization callback from external identity providers.
          *     It finishes a login, a link of the provider to the signed-in account, or a step-up re-authentication.
+         *
+         *     Every outcome is an HTTP 307 redirect, so the browser never ends on a JSON error once the state is claimed:
+         *
+         *     - Link: back to `/settings` without a new session. A native app's link returns to the app with a single-use
+         *       `idp_link_code` instead, which the app completes at `/profile/identity-providers/{idp_id}/link/complete`.
+         *     - Login: to `/login` with a `session_id`; the client exchanges it, with its PKCE verifier, at the `/tokens`
+         *       endpoint for the JWT tokens.
+         *     - Step-up: to the page that started it, with the ticket or the error in the fragment.
+         *     - Failure: to `/login` with an `error` parameter.
          */
         get: operations["handle_callback"];
         put?: never;
@@ -3407,7 +3667,9 @@ export interface paths {
          *     that holds the binding of the flow, and the app's HTTP client is not that browser. The start request answers with
          *     the URL of this route and a single-use ticket that lives two minutes; the app opens it in the system browser, which
          *     receives the binding cookie here and is redirected to the provider. The ticket is spent by the first request, so
-         *     a second browser that obtains the URL later gets a 400. Rate limit: 10 requests per minute per IP.
+         *     a second browser that obtains the URL later gets a 400. The callback links nothing: it returns a single-use link
+         *     code that only the app, holding the PKCE verifier, can complete from the session that started the link, so a
+         *     browser that opens a ticket it did not start links nothing. Rate limit: 10 requests per minute per IP.
          */
         get: operations["start_link_in_browser"];
         put?: never;
@@ -3751,6 +4013,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Upgrade Status
+         * @description Report whether the server is upgrading its stored data to this release, the step it is at and what is left.
+         *
+         *     While the upgrade runs every other API route answers 503 with the `upgrade-in-progress` problem type; this route,
+         *     `/about` and `/health` keep answering. The PUBLIC_READ per-IP rate limit applies.
+         */
+        get: operations["read_upgrade_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server-settings": {
         parameters: {
             query?: never;
@@ -3770,7 +4055,8 @@ export interface paths {
          * @description Update server settings.
          *
          *     Requires admin authentication with server-settings:write scope. A change to a setting that governs
-         *     sign-up, sign-in, sessions, the audit trail or the owner info on public links also needs the administrator's
+         *     sign-up, sign-in, sessions, the audit trail, the owner info on public links or the retention of the original
+         *     activity files also needs the administrator's
          *     own step-up verification in `step_up`; any other change needs none. The body replaces
          *     the whole configuration; only the API keys may be omitted, which keeps the stored
          *     ones. ``If-Match`` with the ETag from the read is required: a request without it is
@@ -4120,7 +4406,7 @@ export interface paths {
          *     `activities:read` for activities, `health:read` for health records, `health-targets:read` for the targets and
          *     `gears:read` for gear and components. A type asked for without its scope is `403`. A cursor older than
          *     90 days is `410` with `urn:endurain:error:sync-expired`: discard the local copy and sync from the start.
-         *     Changes appear about two minutes after they happen.
+         *     Changes appear about two minutes after they happen, later while a long write on the server is still running.
          */
         get: operations["read_sync"];
         put?: never;
@@ -4241,6 +4527,51 @@ export interface paths {
         get: operations["read_user_activity_stats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/activity-comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Activity Comments User
+         * @description Return one page of every comment a user wrote, on any activity, newest first.
+         *
+         *     Comments by an inactive account are included. The page is empty when the user wrote none or does not exist.
+         */
+        get: operations["list_activity_comments_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}/activity-comments/{comment_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Activity Comment User
+         * @description Delete a comment a user wrote, on any activity.
+         *
+         *     Needs the administrator's own step-up verification in `step_up`. Not found when the comment does not exist or
+         *     the user did not write it. The deletion is recorded in the audit trail.
+         */
+        post: operations["delete_activity_comment_user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4929,28 +5260,112 @@ export interface components {
             type: "activity";
         };
         /**
-         * ActivityDetailRead
-         * @description An activity together with the first page of each child collection the detail view shows.
-         *
-         *     Each collection is the page envelope its own route returns, so a client that finds a ``next`` page
-         *     continues with that route. A collection hidden from the viewer, or one the activity has none of,
-         *     is an empty page.
+         * ActivityCommentCreate
+         * @description Request body to leave a comment on an activity.
          *
          *     Attributes:
-         *         activity: The activity, masked as the viewer may see it. Its ``media`` is filled for its owner
-         *             only, as in the list responses.
+         *         body: The comment text, plain text of 1 to 1000 characters.
+         */
+        ActivityCommentCreate: {
+            /**
+             * Body
+             * @description Plain-text comment, 1 to 1000 characters, stored as written
+             */
+            body: string;
+        };
+        /**
+         * ActivityCommentPage
+         * @description One keyset slice of the comments on an activity, newest first.
+         *
+         *     Attributes:
+         *         users: The public profile of each author on this slice, keyed by user ID. An author who is inactive or
+         *             awaiting approval has no entry.
+         */
+        ActivityCommentPage: {
+            /** Items */
+            items: components["schemas"]["ActivityCommentRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Num Records */
+            num_records: number;
+            /**
+             * Users
+             * @description Public profile of each author on this slice, keyed by user ID
+             */
+            users?: {
+                [key: string]: components["schemas"]["UserPublicRead"];
+            };
+        };
+        /**
+         * ActivityCommentRead
+         * @description A comment on an activity.
+         *
+         *     Attributes:
+         *         is_deletable: Whether the viewer may delete it: the author, or the activity's owner.
+         */
+        ActivityCommentRead: {
+            /**
+             * Activity Id
+             * Format: uuid
+             * @description Activity the comment is on
+             */
+            activity_id: string;
+            /**
+             * Body
+             * @description Plain-text comment, as written
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the comment was left
+             */
+            readonly created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description Comment ID
+             */
+            readonly id: string;
+            /**
+             * Is Deletable
+             * @description Whether the viewer may delete the comment
+             */
+            is_deletable: boolean;
+            /**
+             * User Id
+             * Format: uuid
+             * @description User who wrote the comment
+             */
+            user_id: string;
+        };
+        /**
+         * ActivityDetailRead
+         * @description An activity with the first page of each child collection, as a signed-in viewer reads it.
+         *
+         *     A collection hidden from the viewer, or one the activity has none of, is an empty page; a ``next`` page
+         *     continues with the collection's own route.
+         *
+         *     Attributes:
          *         owner: The activity owner's public profile, the projection ``GET /users/{user_id}`` returns.
-         *             ``null`` for an anonymous viewer when the server does not share user info publicly, and
-         *             for an owner who is inactive or awaiting approval.
-         *         laps: The activity's laps.
-         *         sets: The activity's performed workout sets.
-         *         workout_steps: The activity's planned workout steps.
+         *             ``null`` for an owner who is inactive or awaiting approval.
          */
         ActivityDetailRead: {
+            /** @description The activity, masked as the viewer may see it; its `media` is filled for its owner only */
             activity: components["schemas"]["ActivityRead"];
+            /** @description The first page of the activity's laps */
             laps: components["schemas"]["Page_ActivityLapsRead_"];
+            /** @description The legs of a multisport activity as list rows, earliest start first; an empty page for any other activity */
+            legs: components["schemas"]["Page_ActivitySummaryRead_"];
+            /**
+             * Original File Format
+             * @description The format of the activity's retained original file, `fit`, `gpx` or `tcx`, for its owner; `null` when it has none, and for anyone else
+             */
+            original_file_format?: string | null;
             owner: components["schemas"]["UserPublicRead"] | null;
+            /** @description The first page of the activity's performed workout sets */
             sets: components["schemas"]["Page_ActivitySetsRead_"];
+            /** @description The first page of the activity's planned workout steps */
             workout_steps: components["schemas"]["Page_ActivityWorkoutStepsRead_"];
         };
         /**
@@ -4973,6 +5388,7 @@ export interface components {
          *         hide_location: Hide location from others.
          *         hide_map: Hide map from others.
          *         hide_hr: Hide heart rate from others.
+         *         hide_calories: Hide calories from others.
          *         hide_power: Hide power from others.
          *         hide_cadence: Hide cadence from others.
          *         hide_elevation: Hide elevation from others.
@@ -4990,6 +5406,8 @@ export interface components {
             gear_id?: string | null;
             /** Hide Cadence */
             hide_cadence?: boolean | null;
+            /** Hide Calories */
+            hide_calories?: boolean | null;
             /** Hide Elevation */
             hide_elevation?: boolean | null;
             /** Hide Gear */
@@ -5021,23 +5439,6 @@ export interface components {
             visibility?: components["schemas"]["ActivityVisibility"] | null;
         };
         /**
-         * ActivityExerciseTitlesRead
-         * @description A stored exercise title, as the API returns it.
-         *
-         *     Attributes:
-         *         id: Database identifier.
-         */
-        ActivityExerciseTitlesRead: {
-            /** Exercise Category */
-            exercise_category: number;
-            /** Exercise Name */
-            exercise_name: number;
-            /** Id */
-            readonly id: number;
-            /** Wkt Step Name */
-            wkt_step_name: string;
-        };
-        /**
          * ActivityFeedPage
          * @description One keyset slice of the following feed.
          *
@@ -5065,6 +5466,17 @@ export interface components {
                 [key: string]: components["schemas"]["UserPublicRead"];
             };
         };
+        /**
+         * ActivityFileRetention
+         * @description How long the original activity files are kept.
+         *
+         *     Attributes:
+         *         FOREVER: Every file is kept until its activity is deleted.
+         *         DAYS: A file is removed once it has been stored for the configured number of days.
+         *         NONE: No file is kept after its import.
+         * @enum {string}
+         */
+        ActivityFileRetention: "forever" | "days" | "none";
         /**
          * ActivityIngestionJobRead
          * @description An accepted ingestion request and the current state of its import.
@@ -5145,6 +5557,76 @@ export interface components {
             readonly updated_at: string;
         };
         /**
+         * ActivityInteractionNotificationOptions
+         * @description Options of a notification that someone liked or commented on an activity.
+         *
+         *     Attributes:
+         *         user_id: The user who liked or commented.
+         *         user_name: That user's name when the notification was created.
+         *         user_username: That user's username when the notification was created.
+         *         activity_id: The activity the interaction is on.
+         */
+        ActivityInteractionNotificationOptions: {
+            /**
+             * Activity Id
+             * Format: uuid
+             * @description ID of the activity the interaction is on
+             */
+            activity_id: string;
+            /**
+             * User Id
+             * Format: uuid
+             * @description ID of the user who liked or commented
+             */
+            user_id: string;
+            /**
+             * User Name
+             * @description Name of that user when the notification was created
+             */
+            user_name: string;
+            /**
+             * User Username
+             * @description Username of that user when the notification was created
+             */
+            user_username: string;
+        };
+        /**
+         * ActivityInteractionNotificationRead
+         * @description A like or comment notification, which names the user and the activity.
+         */
+        ActivityInteractionNotificationRead: {
+            /**
+             * Created At
+             * Format: date-time
+             * @description Timestamp of creation
+             */
+            readonly created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description Unique notification ID
+             */
+            readonly id: string;
+            options: components["schemas"]["ActivityInteractionNotificationOptions"];
+            /**
+             * Read
+             * @description Whether notification is read
+             * @default false
+             */
+            read: boolean;
+            /**
+             * @description Type of the notification (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            type: "activity_comment" | "activity_like";
+            /**
+             * User Id
+             * Format: uuid
+             * @description FK to user
+             */
+            user_id: string;
+        };
+        /**
          * ActivityLapsRead
          * @description Schema for reading activity laps.
          *
@@ -5167,7 +5649,7 @@ export interface components {
             activity_id: string;
             /**
              * Avg Cadence
-             * @description Average cadence in revolutions per minute (steps per minute for running)
+             * @description Average cadence in revolutions per minute (steps per minute on foot)
              */
             avg_cadence?: number | null;
             /**
@@ -5256,7 +5738,7 @@ export interface components {
             lap_trigger?: string | null;
             /**
              * Max Cadence
-             * @description Maximum cadence in revolutions per minute (steps per minute for running)
+             * @description Maximum cadence in revolutions per minute (steps per minute on foot)
              */
             max_cadence?: number | null;
             /**
@@ -5337,6 +5819,65 @@ export interface components {
             total_work?: number | null;
         };
         /**
+         * ActivityLikePage
+         * @description One keyset slice of the likes on an activity, newest first.
+         *
+         *     Attributes:
+         *         users: The public profile of each liker on this slice, keyed by user ID. A liker who is inactive or awaiting
+         *             approval has no entry.
+         */
+        ActivityLikePage: {
+            /** Items */
+            items: components["schemas"]["ActivityLikeRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Num Records */
+            num_records: number;
+            /**
+             * Users
+             * @description Public profile of each liker on this slice, keyed by user ID
+             */
+            users?: {
+                [key: string]: components["schemas"]["UserPublicRead"];
+            };
+        };
+        /**
+         * ActivityLikeRead
+         * @description A like on an activity.
+         *
+         *     Attributes:
+         *         id: Like ID.
+         *         activity_id: The activity the like is on.
+         *         user_id: The user who liked.
+         *         created_at: When the like was added.
+         */
+        ActivityLikeRead: {
+            /**
+             * Activity Id
+             * Format: uuid
+             * @description Activity the like is on
+             */
+            activity_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the like was added
+             */
+            readonly created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description Like ID
+             */
+            readonly id: string;
+            /**
+             * User Id
+             * Format: uuid
+             * @description User who added the like
+             */
+            user_id: string;
+        };
+        /**
          * ActivityMediaEmbedded
          * @description A photo of an activity, as embedded in an activity list response.
          *
@@ -5390,7 +5931,7 @@ export interface components {
         };
         /**
          * ActivityNotificationOptions
-         * @description Options of a new or duplicate activity notification.
+         * @description Options of a new-activity notification.
          *
          *     Attributes:
          *         activity_id: The stored activity.
@@ -5405,7 +5946,7 @@ export interface components {
         };
         /**
          * ActivityNotificationRead
-         * @description A new-activity or duplicate-activity notification.
+         * @description A new-activity notification.
          */
         ActivityNotificationRead: {
             /**
@@ -5431,7 +5972,7 @@ export interface components {
              * @description Type of the notification (enum property replaced by openapi-typescript)
              * @enum {string}
              */
-            type: "duplicate_activity" | "new_activity";
+            type: "new_activity";
             /**
              * User Id
              * Format: uuid
@@ -5444,12 +5985,15 @@ export interface components {
          * @description Schema representing a stored fitness activity — what the API returns.
          *
          *     :class:`ActivityBase` plus the server-owned fields.
+         *
+         *     Attributes:
+         *         sources: Where the activity's data came from, oldest first; the owner's only, empty for anyone else.
          */
         ActivityRead: {
             activity_type: components["schemas"]["ActivityType"];
             /**
              * Average Cad
-             * @description Average cadence in revolutions per minute (steps per minute for running)
+             * @description Average cadence in revolutions per minute (steps per minute on foot)
              */
             average_cad?: number | null;
             /**
@@ -5469,9 +6013,11 @@ export interface components {
             average_speed?: number | null;
             /**
              * Calories
-             * @description Estimated energy burned in kilocalories
+             * @description Energy burned in kilocalories
              */
             calories?: number | null;
+            /** @description Where calories came from: recorded by the file or provider, or estimated from power, heart rate or the activity type's metabolic equivalent (met); null without calories */
+            calories_method?: components["schemas"]["CaloriesMethod"] | null;
             /** City */
             city?: string | null;
             /** Country */
@@ -5505,6 +6051,8 @@ export interface components {
             gear_id?: string | null;
             /** Hide Cadence */
             hide_cadence?: boolean | null;
+            /** Hide Calories */
+            hide_calories?: boolean | null;
             /** Hide Elevation */
             hide_elevation?: boolean | null;
             /** Hide Gear */
@@ -5532,10 +6080,6 @@ export interface components {
              * Format: uuid
              */
             readonly id: string;
-            /** Import Info */
-            import_info?: {
-                [key: string]: unknown;
-            } | null;
             /**
              * Is Hidden
              * @default false
@@ -5545,7 +6089,7 @@ export interface components {
             map_thumbnail_url?: string | null;
             /**
              * Max Cad
-             * @description Maximum cadence in revolutions per minute (steps per minute for running)
+             * @description Maximum cadence in revolutions per minute (steps per minute on foot)
              */
             max_cad?: number | null;
             /**
@@ -5580,8 +6124,17 @@ export interface components {
              * @description Average pace in seconds per meter
              */
             pace?: number | null;
+            /** Parent Activity Id */
+            parent_activity_id?: string | null;
             /** Private Notes */
             private_notes?: string | null;
+            /** @description Likes and comment counts and the viewer's own like; set on the feed, a user's activity list, the activity read and detail and an edit for a signed-in viewer, null elsewhere */
+            social?: components["schemas"]["ActivitySocialSummary"] | null;
+            /**
+             * Sources
+             * @description Where the activity's data came from, oldest first; the owner's only, empty for anyone else
+             */
+            sources?: components["schemas"]["ActivitySourceRead"][];
             /** Start Time */
             start_time?: string | null;
             /** Strava Activity Id */
@@ -5630,19 +6183,99 @@ export interface components {
             workout_rpe?: number | null;
         };
         /**
-         * ActivitySetsRead
-         * @description Schema for reading activity workout sets.
+         * ActivitySamplesRead
+         * @description An activity's streams: its samples on one timeline, one list per channel, all aligned with ``offsets_ms``.
          *
-         *     ``start_time`` crosses the API as a timezone-aware UTC instant, matching the
-         *     parent activity. Clients localize it for display using that activity's
-         *     ``timezone``; a pre-formatted wall clock would carry no offset and so could
-         *     not be converted or round-tripped.
+         *     A channel is ``null`` when the activity has none or hides it from the viewer, and an element is ``null`` where a
+         *     sample has no value.
          *
          *     Attributes:
-         *         id: Activity set primary key.
-         *         activity_id: Parent activity ID.
-         *         start_time: Set start as a timezone-aware UTC instant, or None when the
-         *             parent hides its start time from this viewer.
+         *         offsets_ms: Each sample's time in milliseconds from the activity start; empty when the activity has no
+         *             samples.
+         *         latitude: Latitude per sample, in degrees.
+         *         longitude: Longitude per sample, in degrees.
+         *         elevation: Elevation per sample, in meters.
+         *         heart_rate: Heart rate per sample, in beats per minute.
+         *         power: Power per sample, in watts.
+         *         cadence: Cadence per sample, in revolutions per minute (steps per minute on foot).
+         *         speed: Speed per sample, in meters per second.
+         *         pace: Pace per sample, in seconds per meter, derived from the speed; ``null`` where the speed is not above 0.
+         *         temperature: Temperature per sample, in degrees Celsius.
+         *         distance: Distance from the activity start per sample, in meters; ``null`` when the activity covers none or
+         *             hides its speed or pace, which the distance over time gives away.
+         *         heart_rate_zones: The time in each heart-rate zone, computed from the owner's current thresholds and every
+         *             sample, never stored; ``null`` when there is no heart-rate time or the heart rate is hidden.
+         */
+        ActivitySamplesRead: {
+            /**
+             * Cadence
+             * @description Cadence per sample in revolutions per minute (steps per minute on foot)
+             */
+            cadence: (number | null)[] | null;
+            /**
+             * Distance
+             * @description Distance from the activity start per sample in meters
+             */
+            distance: (number | null)[] | null;
+            /**
+             * Elevation
+             * @description Elevation per sample in meters
+             */
+            elevation: (number | null)[] | null;
+            /**
+             * Heart Rate
+             * @description Heart rate per sample in beats per minute
+             */
+            heart_rate: (number | null)[] | null;
+            /** @description Time in each heart-rate zone, from the owner's current thresholds; null when there is none */
+            heart_rate_zones: components["schemas"]["HrZoneBreakdown"] | null;
+            /**
+             * Latitude
+             * @description Latitude per sample in degrees
+             */
+            latitude: (number | null)[] | null;
+            /**
+             * Longitude
+             * @description Longitude per sample in degrees
+             */
+            longitude: (number | null)[] | null;
+            /**
+             * Offsets Ms
+             * @description Each sample's time in milliseconds from the activity start; empty when there are no samples
+             */
+            offsets_ms: number[];
+            /**
+             * Pace
+             * @description Pace per sample in seconds per meter, derived from the speed; null where the speed is not above 0
+             */
+            pace: (number | null)[] | null;
+            /**
+             * Power
+             * @description Power per sample in watts
+             */
+            power: (number | null)[] | null;
+            /**
+             * Speed
+             * @description Speed per sample in meters per second
+             */
+            speed: (number | null)[] | null;
+            /**
+             * Temperature
+             * @description Temperature per sample in degrees Celsius
+             */
+            temperature: (number | null)[] | null;
+        };
+        /**
+         * ActivitySetsRead
+         * @description A stored workout set, as the API returns it: the stored fields and the labels of its exercise codes.
+         *
+         *     The keys are the FIT profile's canonical names, resolved by the server; a client turns them into text.
+         *
+         *     Attributes:
+         *         category_key: Canonical key of ``category``, the FIT exercise category (``bench_press``), or None when the
+         *             set has no category or the profile has no such category.
+         *         category_subtype_key: Canonical key of ``category_subtype``, the exercise within that category
+         *             (``barbell_bench_press``), or None when the set has no exercise or the profile has no such exercise.
          */
         ActivitySetsRead: {
             /**
@@ -5652,8 +6285,12 @@ export interface components {
             activity_id: string;
             /** Category */
             category?: number | null;
+            /** Category Key */
+            category_key?: string | null;
             /** Category Subtype */
             category_subtype?: number | null;
+            /** Category Subtype Key */
+            category_subtype_key?: string | null;
             /**
              * Duration
              * @description Duration of the set in seconds
@@ -5677,6 +6314,48 @@ export interface components {
             weight?: number | null;
         };
         /**
+         * ActivitySocialSummary
+         * @description The likes and comments of an activity, as embedded in a signed-in viewer's activity read.
+         *
+         *     The activity social package reads the rows; the root package declares the shape it embeds without importing it.
+         *
+         *     Attributes:
+         *         like_count: Number of likes the activity received.
+         *         comment_count: Number of comments on the activity.
+         *         viewer_like_id: ID of the viewer's own like, if any.
+         *         is_like_list_visible: Whether the viewer may list who liked: the owner and accepted followers.
+         *         recent_likers: Up to three of the latest likers, newest like first; empty unless the viewer may list who
+         *             liked, and without a liker whose account is inactive or awaiting approval.
+         */
+        ActivitySocialSummary: {
+            /**
+             * Comment Count
+             * @description Number of comments on the activity
+             */
+            comment_count: number;
+            /**
+             * Is Like List Visible
+             * @description Whether the viewer may list who liked: the owner and accepted followers
+             * @default false
+             */
+            is_like_list_visible: boolean;
+            /**
+             * Like Count
+             * @description Number of likes the activity received
+             */
+            like_count: number;
+            /**
+             * Recent Likers
+             * @description Up to three of the latest likers, newest like first; empty unless the viewer may list who liked
+             */
+            recent_likers?: components["schemas"]["UserPublicRead"][];
+            /**
+             * Viewer Like Id
+             * @description ID of the viewer's own like, if any
+             */
+            viewer_like_id?: string | null;
+        };
+        /**
          * ActivitySortField
          * @description Sort keys the activity list endpoints accept, in the order they appear in the UI.
          *
@@ -5694,6 +6373,42 @@ export interface components {
          * @enum {string}
          */
         ActivitySortOrder: "asc" | "desc";
+        /**
+         * ActivitySourceRead
+         * @description Where an activity's data came from, and how it arrived.
+         *
+         *     Attributes:
+         *         kind: What the source is: an imported ``file``, a ``garmin`` or ``strava`` activity, or ``unknown`` when
+         *             nothing says where the recording came from.
+         *         external_id: The provider's activity id, for a ``garmin`` or ``strava`` source.
+         *         channel: How the source reached the activity: ``upload``, ``bulk_import``, ``strava_sync`` or
+         *             ``garmin_sync``; null when it is not known.
+         *         received_at: When the source reached the activity.
+         */
+        ActivitySourceRead: {
+            /**
+             * Channel
+             * @description How the source reached the activity; null when it is not known
+             */
+            channel?: ("upload" | "bulk_import" | "strava_sync" | "garmin_sync") | null;
+            /**
+             * External Id
+             * @description The provider's activity id, for a Garmin or Strava source
+             */
+            external_id?: string | null;
+            /**
+             * Kind
+             * @description What the source is: an imported file, a Garmin or Strava activity, or unknown
+             * @enum {string}
+             */
+            kind: "file" | "garmin" | "strava" | "unknown";
+            /**
+             * Received At
+             * Format: date-time
+             * @description When the source reached the activity, a timezone-aware UTC instant
+             */
+            received_at: string;
+        };
         /**
          * ActivitySportStats
          * @description Aggregated stats for a single sport over a timeframe.
@@ -5763,38 +6478,9 @@ export interface components {
             walk?: components["schemas"]["ActivitySportStats"];
             windsurf?: components["schemas"]["ActivitySportStats"];
         };
-        ActivityStreamResponse: components["schemas"]["HeartRateStreamRead"] | components["schemas"]["PowerStreamRead"] | components["schemas"]["CadenceStreamRead"] | components["schemas"]["ElevationStreamRead"] | components["schemas"]["SpeedStreamRead"] | components["schemas"]["PaceStreamRead"] | components["schemas"]["MapStreamRead"] | components["schemas"]["TemperatureStreamRead"];
-        /**
-         * ActivityStreamType
-         * @description The kind of data a stream holds, which fixes the shape of the stream's waypoints.
-         *
-         *     ``stored`` is the integer in ``activity_streams.stream_type``.
-         *
-         *     Attributes:
-         *         HEART_RATE: Heart rate; waypoints carry ``hr``.
-         *         POWER: Power; waypoints carry ``power``.
-         *         CADENCE: Cadence; waypoints carry ``cad``.
-         *         ELEVATION: Elevation; waypoints carry ``ele``.
-         *         SPEED: Speed; waypoints carry ``vel``.
-         *         PACE: Pace; waypoints carry ``pace``.
-         *         MAP: GPS position; waypoints carry ``lat`` and ``lon``.
-         *         TEMPERATURE: Temperature; waypoints carry ``temp``.
-         * @enum {string}
-         */
-        ActivityStreamType: "heart_rate" | "power" | "cadence" | "elevation" | "speed" | "pace" | "map" | "temperature";
-        /**
-         * ActivityStreamZones
-         * @description A stream's zone breakdowns, by metric.
-         *
-         *     Attributes:
-         *         hr: The heart-rate zone breakdown.
-         */
-        ActivityStreamZones: {
-            hr: components["schemas"]["HrZoneBreakdown"];
-        };
         /**
          * ActivitySummaryRead
-         * @description A stored activity as the list responses return it: without ``private_notes`` and ``import_info``.
+         * @description A stored activity as the list responses return it: without ``private_notes`` and ``sources``.
          *
          *     Both are on ``GET /activities/{activity_id}`` (:class:`ActivityRead`).
          */
@@ -5802,7 +6488,7 @@ export interface components {
             activity_type: components["schemas"]["ActivityType"];
             /**
              * Average Cad
-             * @description Average cadence in revolutions per minute (steps per minute for running)
+             * @description Average cadence in revolutions per minute (steps per minute on foot)
              */
             average_cad?: number | null;
             /**
@@ -5822,9 +6508,11 @@ export interface components {
             average_speed?: number | null;
             /**
              * Calories
-             * @description Estimated energy burned in kilocalories
+             * @description Energy burned in kilocalories
              */
             calories?: number | null;
+            /** @description Where calories came from: recorded by the file or provider, or estimated from power, heart rate or the activity type's metabolic equivalent (met); null without calories */
+            calories_method?: components["schemas"]["CaloriesMethod"] | null;
             /** City */
             city?: string | null;
             /** Country */
@@ -5858,6 +6546,8 @@ export interface components {
             gear_id?: string | null;
             /** Hide Cadence */
             hide_cadence?: boolean | null;
+            /** Hide Calories */
+            hide_calories?: boolean | null;
             /** Hide Elevation */
             hide_elevation?: boolean | null;
             /** Hide Gear */
@@ -5894,7 +6584,7 @@ export interface components {
             map_thumbnail_url?: string | null;
             /**
              * Max Cad
-             * @description Maximum cadence in revolutions per minute (steps per minute for running)
+             * @description Maximum cadence in revolutions per minute (steps per minute on foot)
              */
             max_cad?: number | null;
             /**
@@ -5929,6 +6619,10 @@ export interface components {
              * @description Average pace in seconds per meter
              */
             pace?: number | null;
+            /** Parent Activity Id */
+            parent_activity_id?: string | null;
+            /** @description Likes and comment counts and the viewer's own like; set on the feed, a user's activity list, the activity read and detail and an edit for a signed-in viewer, null elsewhere */
+            social?: components["schemas"]["ActivitySocialSummary"] | null;
             /** Start Time */
             start_time?: string | null;
             /** Strava Activity Id */
@@ -5983,7 +6677,7 @@ export interface components {
          *     ``label`` is the English name used for generated activity names and the type catalogue.
          * @enum {string}
          */
-        ActivityType: "run" | "trail_run" | "virtual_run" | "ride" | "gravel_ride" | "mtb_ride" | "virtual_ride" | "lap_swimming" | "open_water_swimming" | "workout" | "walk" | "hike" | "rowing" | "yoga" | "alpine_ski" | "nordic_ski" | "snowboard" | "transition" | "strength_training" | "crossfit" | "tennis" | "table_tennis" | "badminton" | "squash" | "racquetball" | "pickleball" | "commuting_ride" | "indoor_ride" | "mixed_surface_ride" | "windsurf" | "indoor_walk" | "stand_up_paddling" | "surf" | "track_run" | "ebike_ride" | "ebike_mountain_ride" | "ice_skate" | "soccer" | "padel" | "treadmill_run" | "cardio_training" | "kayaking" | "sailing" | "snow_shoeing" | "inline_skating" | "hiit" | "jump_rope" | "rock_climbing" | "bouldering" | "mountaineering" | "indoor_climbing" | "dog_walk";
+        ActivityType: "run" | "trail_run" | "virtual_run" | "ride" | "gravel_ride" | "mtb_ride" | "virtual_ride" | "lap_swimming" | "open_water_swimming" | "workout" | "walk" | "hike" | "rowing" | "yoga" | "alpine_ski" | "nordic_ski" | "snowboard" | "transition" | "strength_training" | "crossfit" | "tennis" | "table_tennis" | "badminton" | "squash" | "racquetball" | "pickleball" | "commuting_ride" | "indoor_ride" | "mixed_surface_ride" | "windsurf" | "indoor_walk" | "stand_up_paddling" | "surf" | "track_run" | "ebike_ride" | "ebike_mountain_ride" | "ice_skate" | "soccer" | "padel" | "treadmill_run" | "cardio_training" | "kayaking" | "sailing" | "snow_shoeing" | "inline_skating" | "hiit" | "jump_rope" | "multisport" | "rock_climbing" | "bouldering" | "mountaineering" | "indoor_climbing" | "dog_walk";
         /**
          * ActivityVisibility
          * @description Who may see an activity; ``stored`` is the integer in ``activities.visibility``.
@@ -5997,11 +6691,15 @@ export interface components {
         ActivityVisibility: "public" | "followers" | "private";
         /**
          * ActivityWorkoutStepsRead
-         * @description A stored workout step, as the API returns it.
+         * @description A stored workout step, as the API returns it: the stored fields and the labels of its exercise codes.
+         *
+         *     The keys are the FIT profile's canonical names, resolved by the server; a client turns them into text.
          *
          *     Attributes:
-         *         id: Primary key.
-         *         activity_id: FK to activities table.
+         *         exercise_category_key: Canonical key of ``exercise_category`` (``bench_press``), or None when the step has
+         *             no category or the profile has no such category.
+         *         exercise_name_key: Canonical key of ``exercise_name`` within its category (``barbell_bench_press``), or
+         *             None when the step has no exercise or the profile has no such exercise.
          */
         ActivityWorkoutStepsRead: {
             /**
@@ -6010,7 +6708,7 @@ export interface components {
              */
             activity_id: string;
             /** Duration Type */
-            duration_type: string;
+            duration_type?: string | null;
             /**
              * Duration Value
              * @description Duration of the step, in the unit its duration_type names (seconds, meters and so on)
@@ -6018,8 +6716,12 @@ export interface components {
             duration_value?: number | null;
             /** Exercise Category */
             exercise_category?: number | null;
+            /** Exercise Category Key */
+            exercise_category_key?: string | null;
             /** Exercise Name */
             exercise_name?: number | null;
+            /** Exercise Name Key */
+            exercise_name_key?: string | null;
             /**
              * Exercise Weight
              * @description Weight of the exercise in kilograms
@@ -6034,6 +6736,8 @@ export interface components {
             intensity?: string | null;
             /** Message Index */
             message_index: number;
+            /** Name */
+            name?: string | null;
             /** Notes */
             notes?: string | null;
             /** Secondary Target Value */
@@ -6058,7 +6762,7 @@ export interface components {
          *     administer the server.
          * @enum {string}
          */
-        ApiKeyScope: "account" | "activities:read" | "activities:write" | "activities:upload" | "followers:read" | "followers:write" | "gears:read" | "gears:write" | "health:read" | "health:write" | "health-targets:read" | "health-targets:write" | "notifications:read" | "notifications:write" | "users:read";
+        ApiKeyScope: "account" | "activities:read" | "activities:write" | "activities:upload" | "activity-interactions:write" | "followers:read" | "followers:write" | "gears:read" | "gears:write" | "health:read" | "health:write" | "health-targets:read" | "health-targets:write" | "notifications:read" | "notifications:write" | "users:read";
         /** Body_backchannel_logout */
         Body_backchannel_logout: {
             /**
@@ -6069,27 +6773,42 @@ export interface components {
         };
         /** Body_create_activity_media */
         Body_create_activity_media: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_create_activity_with_uploaded_file */
         Body_create_activity_with_uploaded_file: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_create_bulk_import_from_archive */
         Body_create_bulk_import_from_archive: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_gear_from_strava_export */
         Body_import_gear_from_strava_export: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_profile_data */
         Body_import_profile_data: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_login_for_access_token */
@@ -6118,22 +6837,34 @@ export interface components {
         };
         /** Body_put_identity_provider_icon */
         Body_put_identity_provider_icon: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_put_login_photo */
         Body_put_login_photo: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_put_profile_image */
         Body_put_profile_image: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_put_user_image */
         Body_put_user_image: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /**
@@ -6166,48 +6897,20 @@ export interface components {
             authorization_url: string;
         };
         /**
-         * CadenceStreamRead
-         * @description The cadence stream (`cadence`).
-         */
-        CadenceStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["CadenceWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * CadenceWaypoint
-         * @description A sample of the cadence stream.
+         * CaloriesMethod
+         * @description Where an activity's calories came from; ``stored`` is the integer in ``activities.calories_method``.
+         *
+         *     The stored integers rise as the method gets less direct, so the largest of a multisport activity's legs is the
+         *     method of their sum.
          *
          *     Attributes:
-         *         cad: Cadence in rpm (spm for running).
+         *         RECORDED: The file or the provider the activity came from.
+         *         POWER: Estimated from the average power and the active time.
+         *         HEART_RATE: Estimated from the average heart rate and the owner's weight, age and sex.
+         *         MET: Estimated from the activity type's metabolic equivalent, the owner's weight and the active time.
+         * @enum {string}
          */
-        CadenceWaypoint: {
-            /**
-             * Cad
-             * @description Cadence in revolutions per minute (steps per minute for running)
-             */
-            cad?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
-        };
+        CaloriesMethod: "recorded" | "power" | "heart_rate" | "met";
         /**
          * ChartBucket
          * @description Calendar span one chart point aggregates.
@@ -6304,49 +7007,6 @@ export interface components {
              * @default 0
              */
             total_elevation_gain: number;
-        };
-        /**
-         * ElevationStreamRead
-         * @description The elevation stream (`elevation`).
-         */
-        ElevationStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["ElevationWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * ElevationWaypoint
-         * @description A sample of the elevation stream.
-         *
-         *     Attributes:
-         *         ele: Elevation in meters.
-         */
-        ElevationWaypoint: {
-            /**
-             * Ele
-             * @description Elevation in meters
-             */
-            ele?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
         };
         /**
          * EmailChange
@@ -6446,6 +7106,16 @@ export interface components {
          * @enum {string}
          */
         ExportFailure: "timed_out" | "processing_failed";
+        /**
+         * ExportFormat
+         * @description A file format a stored activity is written as.
+         *
+         *     Attributes:
+         *         GPX: GPX 1.1, which holds positioned samples only.
+         *         TCX: TCX v2, which holds laps and samples with or without a position.
+         * @enum {string}
+         */
+        ExportFormat: "gpx" | "tcx";
         /**
          * FastingStatus
          * @description Enumeration of fasting session statuses.
@@ -6627,7 +7297,7 @@ export interface components {
         };
         /**
          * GarminSyncStatus
-         * @description Where a queued Garmin Connect gear or health sync is.
+         * @description Where a queued Garmin Connect gear, health or activity file sync is.
          *
          *     Attributes:
          *         kind: What the sync pulls, as its job kind.
@@ -6659,7 +7329,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            kind: "garmin_sync_gear" | "garmin_sync_health";
+            kind: "garmin_sync_activity_file" | "garmin_sync_gear" | "garmin_sync_health";
             /** @description Where the job is */
             status: components["schemas"]["JobState"];
         };
@@ -8082,7 +8752,7 @@ export interface components {
             sleep_score_quality?: components["schemas"]["SleepScore"] | null;
             /**
              * Sleep Stages
-             * @description List of sleep stages
+             * @description List of sleep stages, at most 1440: one per minute of a day, the finest granularity of a stage
              */
             sleep_stages?: components["schemas"]["HealthSleepStageWrite"][] | null;
             /**
@@ -8499,7 +9169,7 @@ export interface components {
             sleep_score_quality?: components["schemas"]["SleepScore"] | null;
             /**
              * Sleep Stages
-             * @description List of sleep stages
+             * @description List of sleep stages, at most 1440: one per minute of a day, the finest granularity of a stage
              */
             sleep_stages?: components["schemas"]["HealthSleepStage"][] | null;
             /**
@@ -8569,6 +9239,7 @@ export interface components {
             duration_seconds?: number | null;
             /**
              * End Time Gmt
+             * Format: date-time
              * @description End time of the stage in GMT
              */
             end_time_gmt?: string | null;
@@ -8576,6 +9247,7 @@ export interface components {
             stage_type?: components["schemas"]["SleepStageType"] | null;
             /**
              * Start Time Gmt
+             * Format: date-time
              * @description Start time of the stage in GMT
              */
             start_time_gmt?: string | null;
@@ -8749,7 +9421,7 @@ export interface components {
             sleep_score_quality?: components["schemas"]["SleepScore"] | null;
             /**
              * Sleep Stages
-             * @description List of sleep stages
+             * @description List of sleep stages, at most 1440: one per minute of a day, the finest granularity of a stage
              */
             sleep_stages?: components["schemas"]["HealthSleepStageWrite"][] | null;
             /**
@@ -9415,56 +10087,106 @@ export interface components {
             weight_kg?: number | null;
         };
         /**
-         * HeartRateStreamRead
-         * @description The heart-rate stream (`heart_rate`).
-         */
-        HeartRateStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["HeartRateWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * HeartRateWaypoint
-         * @description A sample of the heart-rate stream.
+         * HeatmapBounds
+         * @description A box in degrees.
          *
          *     Attributes:
-         *         hr: Heart rate in bpm.
+         *         south: Southern edge, in degrees of latitude.
+         *         west: Western edge, in degrees of longitude.
+         *         north: Northern edge, in degrees of latitude.
+         *         east: Eastern edge, in degrees of longitude.
          */
-        HeartRateWaypoint: {
+        HeatmapBounds: {
             /**
-             * Hr
-             * @description Heart rate in beats per minute
+             * East
+             * @description Eastern edge, in degrees of longitude
              */
-            hr?: number | null;
+            east: number;
             /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
+             * North
+             * @description Northern edge, in degrees of latitude
              */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
+            north: number;
+            /**
+             * South
+             * @description Southern edge, in degrees of latitude
+             */
+            south: number;
+            /**
+             * West
+             * @description Western edge, in degrees of longitude
+             */
+            west: number;
+        };
+        /**
+         * HeatmapCell
+         * @description One cell of a heatmap grid with at least one activity through it.
+         *
+         *     Attributes:
+         *         latitude: Latitude of the cell's centre, in degrees.
+         *         longitude: Longitude of the cell's centre, in degrees.
+         *         count: Number of the caller's activities whose route passes through the cell.
+         */
+        HeatmapCell: {
+            /**
+             * Count
+             * @description Number of the caller's activities that pass through the cell
+             */
+            count: number;
+            /**
+             * Latitude
+             * @description Latitude of the cell's centre, in degrees
+             */
+            latitude: number;
+            /**
+             * Longitude
+             * @description Longitude of the cell's centre, in degrees
+             */
+            longitude: number;
+        };
+        /**
+         * HeatmapRead
+         * @description The caller's activity routes aggregated into a density grid for one map viewport.
+         *
+         *     Attributes:
+         *         zoom: The map zoom asked for.
+         *         cell_size_px: Side of one cell, in screen pixels at ``zoom``: 8 up to zoom 16, twice as many at each zoom above.
+         *         max_count: The largest ``count`` among the cells; 0 when there are none.
+         *         bounds: The box holding every matching activity's route, whatever the viewport; ``None`` when none has one.
+         *         cells: The cells of the viewport with at least one activity through them.
+         */
+        HeatmapRead: {
+            /** @description The box holding every matching activity's route, whatever the viewport; null when none has one */
+            bounds: components["schemas"]["HeatmapBounds"] | null;
+            /**
+             * Cell Size Px
+             * @description Side of one cell, in screen pixels at `zoom`: 8 up to zoom 16, twice as many at each zoom above
+             */
+            cell_size_px: number;
+            /**
+             * Cells
+             * @description The cells of the viewport with at least one activity through them
+             */
+            cells: components["schemas"]["HeatmapCell"][];
+            /**
+             * Max Count
+             * @description The largest `count` among the cells; 0 when there are none
+             */
+            max_count: number;
+            /**
+             * Zoom
+             * @description The map zoom asked for
+             */
+            zoom: number;
         };
         /**
          * HrZone
          * @description One heart-rate zone of a breakdown.
          *
          *     Attributes:
-         *         percent: Share of the heart-rate samples in the zone, 0-100.
+         *         percent: Share of the recorded heart-rate time spent in the zone, 0-100.
          *         hr: The zone's heart-rate range, e.g. ``"120 - 139"``.
-         *         time_seconds: Timer time spent in the zone, in seconds.
+         *         time_seconds: Time spent in the zone, in seconds.
          */
         HrZone: {
             /**
@@ -9474,12 +10196,12 @@ export interface components {
             hr: string;
             /**
              * Percent
-             * @description Share of the heart-rate samples in the zone, as a percentage (0-100)
+             * @description Share of the recorded heart-rate time spent in the zone, as a percentage (0-100)
              */
             percent: number;
             /**
              * Time Seconds
-             * @description Timer time spent in the zone in seconds
+             * @description Time spent in the zone in seconds, each sample counting the time it holds until the next
              */
             time_seconds: number;
         };
@@ -9607,6 +10329,26 @@ export interface components {
             readonly version: number;
         };
         /**
+         * IdentityProviderLinkComplete
+         * @description Complete a native app's identity-provider link with the code its callback returned.
+         *
+         *     Attributes:
+         *         code: The single-use link code the callback returned to the app.
+         *         code_verifier: The PKCE verifier of the challenge the app started the link with.
+         */
+        IdentityProviderLinkComplete: {
+            /**
+             * Code
+             * @description Single-use link code
+             */
+            code: string;
+            /**
+             * Code Verifier
+             * @description PKCE verifier the link was started with
+             */
+            code_verifier: string;
+        };
+        /**
          * IdentityProviderLinkRead
          * @description Response schema with enriched identity provider details.
          *
@@ -9688,10 +10430,16 @@ export interface components {
          *
          *     Attributes:
          *         redirect: Frontend return path after linking (a relative path or a configured native-app address).
+         *         code_challenge: S256 challenge of a PKCE verifier a native app keeps until it completes the link.
          *         revoke_other_sessions: Whether to sign out the user's other sessions once the link completes.
          *         step_up: The caller's step-up verification.
          */
         IdentityProviderLinkStart: {
+            /**
+             * Code Challenge
+             * @description PKCE S256 challenge, required with a native-app redirect and refused with any other
+             */
+            code_challenge?: string | null;
             /**
              * Redirect
              * @description Frontend return path after linking (relative path or a configured native-app address)
@@ -9958,9 +10706,8 @@ export interface components {
             /**
              * Auto Create Users
              * @description Auto-create users on first login
-             * @default true
              */
-            auto_create_users: boolean;
+            auto_create_users?: boolean | null;
             /** Client Id */
             client_id?: string | null;
             /** Client Secret */
@@ -9968,9 +10715,8 @@ export interface components {
             /**
              * Enabled
              * @description Whether this provider is enabled
-             * @default false
              */
-            enabled: boolean;
+            enabled?: boolean | null;
             /**
              * Icon
              * @description Built-in icon key
@@ -9983,45 +10729,38 @@ export interface components {
             issuer_url?: string | null;
             /**
              * Link By Email
-             * @description Link a sign-in that has no link yet to the local account with the same verified email. When off, that sign-in is refused and the user links the provider from their settings
-             * @default false
+             * @description Link a sign-in that has no link yet to the local account with the same verified email
              */
-            link_by_email: boolean;
+            link_by_email?: boolean | null;
             /**
              * Name
              * @description Display name of the IdP
              */
-            name: string;
-            /**
-             * @description Protocol of the provider: oidc, or oauth2. With the openid scope an oauth2 provider's sign-in must carry a verified ID token too
-             * @default oidc
-             */
-            provider_type: components["schemas"]["ProviderType"];
+            name?: string | null;
+            /** @description Protocol of the provider: oidc, or oauth2 */
+            provider_type?: components["schemas"]["ProviderType"] | null;
             /**
              * Scopes
              * @description OAuth2/OIDC scopes
-             * @default openid profile email
              */
-            scopes: string;
+            scopes?: string | null;
             /**
              * Slug
              * @description URL-safe identifier
              */
-            slug: string;
+            slug?: string | null;
             /** @description The administrator's step-up verification, required to edit an identity provider */
             step_up: components["schemas"]["StepUpVerification"];
             /**
              * Sync Email
              * @description Sync the email the provider verified onto the local account on each login
-             * @default false
              */
-            sync_email: boolean;
+            sync_email?: boolean | null;
             /**
              * Sync User Info
              * @description Sync the mapped profile fields, except the email, on each login
-             * @default true
              */
-            sync_user_info: boolean;
+            sync_user_info?: boolean | null;
             /**
              * Token Endpoint
              * @description OAuth2/OIDC token endpoint
@@ -10165,6 +10904,7 @@ export interface components {
          *         GARMIN_LINK: A Garmin Connect login, which may wait for an MFA code.
          *         GARMIN_SYNC_GEAR: A pull of gear from Garmin Connect.
          *         GARMIN_SYNC_HEALTH: A pull of health data from Garmin Connect.
+         *         GARMIN_SYNC_ACTIVITY_FILE: A fetch of one activity's original file from Garmin Connect.
          *         STRAVA_LINK: A Strava account link.
          *         STRAVA_GEAR: A pull of gear from Strava.
          *         STRAVA_UNLINK: A Strava account unlink.
@@ -10173,7 +10913,7 @@ export interface components {
          *         PROFILE_IMPORT: A profile export archive being imported.
          * @enum {string}
          */
-        JobKind: "activity_upload" | "activity_refresh" | "activity_bulk_import" | "activities_bulk_edit" | "gear_deletion" | "garmin_link" | "garmin_sync_gear" | "garmin_sync_health" | "strava_link" | "strava_gear" | "strava_unlink" | "user_deletion" | "profile_export" | "profile_import";
+        JobKind: "activity_upload" | "activity_refresh" | "activity_bulk_import" | "activities_bulk_edit" | "gear_deletion" | "garmin_link" | "garmin_sync_gear" | "garmin_sync_health" | "garmin_sync_activity_file" | "strava_link" | "strava_gear" | "strava_unlink" | "user_deletion" | "profile_export" | "profile_import";
         /**
          * JobPage
          * @description A keyset slice of the caller's jobs, newest first.
@@ -10952,20 +11692,11 @@ export interface components {
          *         username: Authentication username.
          *         from_address: Sender address, or null when the username is used.
          *         password_set: Whether a password is stored.
-         *         env_managed: Field name to the environment variable that sets it; those
-         *             fields cannot be edited while the variable is set.
          *         email_status: Whether outgoing email is usable with these settings; read-only.
          */
         MailSettingsAdminRead: {
             /** @description Whether outgoing email is usable with these settings */
             email_status: components["schemas"]["EmailStatus"];
-            /**
-             * Env Managed
-             * @description Field name to the environment variable that sets it (not editable while set)
-             */
-            env_managed: {
-                [key: string]: string;
-            };
             /** From Address */
             from_address: string | null;
             /** Host */
@@ -11025,55 +11756,6 @@ export interface components {
              * @description Mail server authentication username
              */
             username: string | null;
-        };
-        /**
-         * MapStreamRead
-         * @description The GPS map stream (`map`).
-         */
-        MapStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["MapWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * MapWaypoint
-         * @description A GPS sample of the map stream.
-         *
-         *     Attributes:
-         *         lat: Latitude in decimal degrees.
-         *         lon: Longitude in decimal degrees.
-         */
-        MapWaypoint: {
-            /**
-             * Lat
-             * @description Latitude in decimal degrees
-             */
-            lat?: number | null;
-            /**
-             * Lon
-             * @description Longitude in decimal degrees
-             */
-            lon?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
         };
         /**
          * MediaType
@@ -11276,7 +11958,7 @@ export interface components {
          */
         NotificationPage: {
             /** Items */
-            items: (components["schemas"]["ActivityNotificationRead"] | components["schemas"]["UserReferenceNotificationRead"] | components["schemas"]["AccountNoticeNotificationRead"] | components["schemas"]["StravaTokenExpiredNotificationRead"] | components["schemas"]["IdpLinkedNotificationRead"] | components["schemas"]["AccountSecurityChangedNotificationRead"] | components["schemas"]["NewDeviceSignInNotificationRead"])[];
+            items: (components["schemas"]["ActivityNotificationRead"] | components["schemas"]["UserReferenceNotificationRead"] | components["schemas"]["ActivityInteractionNotificationRead"] | components["schemas"]["AccountNoticeNotificationRead"] | components["schemas"]["StravaTokenExpiredNotificationRead"] | components["schemas"]["IdpLinkedNotificationRead"] | components["schemas"]["AccountSecurityChangedNotificationRead"] | components["schemas"]["NewDeviceSignInNotificationRead"])[];
             /** Next Cursor */
             next_cursor?: string | null;
             /** Num Records */
@@ -11361,62 +12043,6 @@ export interface components {
              */
             onboarding_required: boolean;
         };
-        /**
-         * PaceStreamRead
-         * @description The pace stream (`pace`).
-         */
-        PaceStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["PaceWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * PaceWaypoint
-         * @description A sample of the pace stream.
-         *
-         *     Attributes:
-         *         pace: Pace in s/m; 0 where the speed is 0.
-         */
-        PaceWaypoint: {
-            /**
-             * Pace
-             * @description Pace in seconds per meter; 0 where the speed is 0
-             */
-            pace?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /** Page[ActivityExerciseTitlesRead] */
-        Page_ActivityExerciseTitlesRead_: {
-            /** Items */
-            items: components["schemas"]["ActivityExerciseTitlesRead"][];
-            /** Next */
-            next?: number | null;
-            /** Num Records */
-            num_records: number;
-            /** Page */
-            page: number;
-            /** Total */
-            total: number;
-        };
         /** Page[ActivityLapsRead] */
         Page_ActivityLapsRead_: {
             /** Items */
@@ -11447,19 +12073,6 @@ export interface components {
         Page_ActivitySetsRead_: {
             /** Items */
             items: components["schemas"]["ActivitySetsRead"][];
-            /** Next */
-            next?: number | null;
-            /** Num Records */
-            num_records: number;
-            /** Page */
-            page: number;
-            /** Total */
-            total: number;
-        };
-        /** Page[ActivityStreamResponse] */
-        Page_ActivityStreamResponse_: {
-            /** Items */
-            items: components["schemas"]["ActivityStreamResponse"][];
             /** Next */
             next?: number | null;
             /** Num Records */
@@ -11833,49 +12446,6 @@ export interface components {
          */
         PositionSource: "gadget" | "phone";
         /**
-         * PowerStreamRead
-         * @description The power stream (`power`).
-         */
-        PowerStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["PowerWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * PowerWaypoint
-         * @description A sample of the power stream.
-         *
-         *     Attributes:
-         *         power: Power in watts.
-         */
-        PowerWaypoint: {
-            /**
-             * Power
-             * @description Power in watts
-             */
-            power?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
          * ProblemDetail
          * @description An RFC 9457 problem document, as returned for every API error.
          *
@@ -12085,6 +12655,35 @@ export interface components {
          */
         ProviderType: "oidc" | "oauth2";
         /**
+         * PublicActivityDetailRead
+         * @description A shared activity with the first page of each child collection, as an anonymous viewer reads it.
+         *
+         *     A collection the owner hides, or one the activity has none of, is an empty page; a ``next`` page continues
+         *     with the collection's own public route.
+         *
+         *     Attributes:
+         *         owner: The owner's name and photo. ``null`` when the server does not share user info publicly,
+         *             and for an owner who is inactive or awaiting approval.
+         */
+        PublicActivityDetailRead: {
+            /** @description The activity, masked as the viewer may see it; its `media` is filled for its owner only */
+            activity: components["schemas"]["ActivityRead"];
+            /** @description The first page of the activity's laps */
+            laps: components["schemas"]["Page_ActivityLapsRead_"];
+            /** @description The legs of a multisport activity as list rows, earliest start first; an empty page for any other activity */
+            legs: components["schemas"]["Page_ActivitySummaryRead_"];
+            /**
+             * Original File Format
+             * @description The format of the activity's retained original file, `fit`, `gpx` or `tcx`, for its owner; `null` when it has none, and for anyone else
+             */
+            original_file_format?: string | null;
+            owner: components["schemas"]["UserSharedLinkRead"] | null;
+            /** @description The first page of the activity's performed workout sets */
+            sets: components["schemas"]["Page_ActivitySetsRead_"];
+            /** @description The first page of the activity's planned workout steps */
+            workout_steps: components["schemas"]["Page_ActivityWorkoutStepsRead_"];
+        };
+        /**
          * PublicLiveView
          * @description What an anonymous viewer of the share link sees.
          *
@@ -12126,7 +12725,7 @@ export interface components {
         };
         /**
          * RefreshTokenRequest
-         * @description Request body that carries a mobile client's refresh token (RFC 6749 section 6, RFC 7009).
+         * @description Request body that carries a mobile client's refresh token.
          *
          *     Attributes:
          *         refresh_token (str): The refresh token the client holds.
@@ -12177,8 +12776,6 @@ export interface components {
          *         version: Optimistic-concurrency counter, also sent as the ``ETag``.
          *         tileserver_api_key_set: Whether a tile API key is stored.
          *         geocoding_api_key_set: Whether a geocoding API key is stored.
-         *         env_managed: Field name to the environment variable that sets it; those
-         *             fields cannot be edited while the variable is set.
          *         signup_sso_enabled: Allow identity providers to create accounts at first sign-in.
          *         signup_require_admin_approval: Require admin approval for new sign-ups.
          *         signup_require_email_verification: Require email verification for new sign-ups.
@@ -12193,6 +12790,13 @@ export interface components {
              * @description Access token lifetime in minutes
              */
             access_token_expire_minutes: number;
+            /** @description How long original activity files are kept: forever, days or none. A shorter retention also removes the files already stored, at the next daily run, and an activity whose file is gone is not recomputed by a later analysis version or exported with its original file */
+            activity_file_retention: components["schemas"]["ActivityFileRetention"];
+            /**
+             * Activity File Retention Days
+             * @description Days after which an original activity file is removed, counted from when it was stored; applies when the retention is days
+             */
+            activity_file_retention_days: number;
             /**
              * Api Key Max Lifetime Days
              * @description Longest lifetime of a new API key, and its default, in days
@@ -12200,13 +12804,6 @@ export interface components {
             api_key_max_lifetime_days: number;
             /** @description Currency (euro, dollar, pound) */
             currency: components["schemas"]["Currency"];
-            /**
-             * Env Managed
-             * @description Field name to the environment variable that sets it (not editable while set)
-             */
-            env_managed: {
-                [key: string]: string;
-            };
             /**
              * Geocoding Api Key Set
              * @description Is a geocoding API key stored (true - yes, false - no)
@@ -12388,6 +12985,13 @@ export interface components {
              * @description Access token lifetime in minutes
              */
             access_token_expire_minutes: number;
+            /** @description How long original activity files are kept: forever, days or none. A shorter retention also removes the files already stored, at the next daily run, and an activity whose file is gone is not recomputed by a later analysis version or exported with its original file */
+            activity_file_retention: components["schemas"]["ActivityFileRetention"];
+            /**
+             * Activity File Retention Days
+             * @description Days after which an original activity file is removed, counted from when it was stored; applies when the retention is days
+             */
+            activity_file_retention_days: number;
             /**
              * Api Key Max Lifetime Days
              * @description Longest lifetime of a new API key, and its default, in days
@@ -12754,49 +13358,6 @@ export interface components {
          */
         SleepStageType: "deep" | "light" | "rem" | "awake";
         /**
-         * SpeedStreamRead
-         * @description The speed stream (`speed`).
-         */
-        SpeedStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["SpeedWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * SpeedWaypoint
-         * @description A sample of the speed stream.
-         *
-         *     Attributes:
-         *         vel: Speed in m/s.
-         */
-        SpeedWaypoint: {
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-            /**
-             * Vel
-             * @description Speed in meters per second
-             */
-            vel?: number | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
          * StatsPeriod
          * @description The periods the per-sport stats cover.
          *
@@ -12842,12 +13403,13 @@ export interface components {
          *         ADMIN_SERVER_SETTINGS_EDIT: An administrator changes a server setting that governs sign-up, sign-in, sessions,
          *             the audit trail or the owner info on public links.
          *         ADMIN_SERVER_LOG_CLEAR: An administrator empties the server log and deletes its rotated backups.
+         *         ADMIN_ACTIVITY_COMMENT_DELETE: An administrator deletes a comment another user wrote on an activity.
          *         STRAVA_UNLINK: Disconnect Strava and delete what was imported from it.
          *         STRAVA_CLIENT_SET: Replace the Strava API client id and secret.
          *         GARMIN_UNLINK: Disconnect Garmin Connect.
          * @enum {string}
          */
-        StepUpAction: "api_key_create" | "idp_link" | "idp_unlink" | "email_change" | "username_change" | "account_delete" | "profile_export" | "profile_device_forget" | "profile_devices_forget_others" | "profile_devices_forget_all" | "mfa_enable" | "mfa_disable" | "mfa_backup_codes" | "admin_credential_reset" | "admin_mfa_reset" | "admin_credential_change_require" | "admin_user_edit" | "admin_user_delete" | "admin_idp_unlink" | "admin_user_create" | "admin_idp_create" | "admin_idp_edit" | "admin_idp_delete" | "admin_sessions_revoke" | "admin_api_keys_revoke" | "admin_mail_settings_edit" | "admin_server_settings_edit" | "admin_server_log_clear" | "strava_unlink" | "strava_client_set" | "garmin_unlink";
+        StepUpAction: "api_key_create" | "idp_link" | "idp_unlink" | "email_change" | "username_change" | "account_delete" | "profile_export" | "profile_device_forget" | "profile_devices_forget_others" | "profile_devices_forget_all" | "mfa_enable" | "mfa_disable" | "mfa_backup_codes" | "admin_credential_reset" | "admin_mfa_reset" | "admin_credential_change_require" | "admin_user_edit" | "admin_user_delete" | "admin_idp_unlink" | "admin_user_create" | "admin_idp_create" | "admin_idp_edit" | "admin_idp_delete" | "admin_sessions_revoke" | "admin_api_keys_revoke" | "admin_mail_settings_edit" | "admin_server_settings_edit" | "admin_server_log_clear" | "admin_activity_comment_delete" | "strava_unlink" | "strava_client_set" | "garmin_unlink";
         /**
          * StepUpRequest
          * @description Request body of an operation that needs nothing but a step-up verification.
@@ -13120,49 +13682,6 @@ export interface components {
          */
         SyncType: "activity" | "health_weight" | "health_steps" | "health_sleep" | "health_water" | "health_poop" | "health_fasting" | "health_targets" | "gear" | "gear_component";
         /**
-         * TemperatureStreamRead
-         * @description The temperature stream (`temperature`).
-         */
-        TemperatureStreamRead: {
-            /**
-             * Activity Id
-             * Format: uuid
-             */
-            activity_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            readonly id: string;
-            /** Strava Activity Stream Id */
-            strava_activity_stream_id?: number | null;
-            stream_type: components["schemas"]["ActivityStreamType"];
-            /** Stream Waypoints */
-            stream_waypoints: components["schemas"]["TemperatureWaypoint"][];
-            zone_percentages?: components["schemas"]["ActivityStreamZones"] | null;
-        };
-        /**
-         * TemperatureWaypoint
-         * @description A sample of the temperature stream.
-         *
-         *     Attributes:
-         *         temp: Temperature in degrees Celsius.
-         */
-        TemperatureWaypoint: {
-            /**
-             * Temp
-             * @description Temperature in degrees Celsius
-             */
-            temp?: number | null;
-            /**
-             * Time
-             * @description When the sample was taken: a UTC timestamp, or seconds from the start for a Strava stream
-             */
-            time?: string | number | null;
-        } & {
-            [key: string]: unknown;
-        };
-        /**
          * TileMapsTemplate
          * @description Schema representing available tile map templates.
          *
@@ -13362,6 +13881,33 @@ export interface components {
          */
         Units: "metric" | "imperial";
         /**
+         * UpgradeStatus
+         * @description How far the upgrade of the stored data to this release is; the API is refused while it runs.
+         *
+         *     Attributes:
+         *         in_progress: Whether the upgrade runs.
+         *         step: The data migration walk it is at, an open set (``activity_reprocess`` recomputes every activity, then
+         *             ``activity_merge`` merges the activities of one effort stored apart). ``None`` once it is done.
+         *         remaining: What the step has left, in the step's own unit (activities, users). ``None`` once it is done.
+         */
+        UpgradeStatus: {
+            /**
+             * In Progress
+             * @description Whether the upgrade runs
+             */
+            in_progress: boolean;
+            /**
+             * Remaining
+             * @description What the step has left, in its own unit
+             */
+            remaining: number | null;
+            /**
+             * Step
+             * @description The data migration the upgrade is at; an open set
+             */
+            step: string | null;
+        };
+        /**
          * UserAccessType
          * @description User access level enumeration.
          *
@@ -13371,6 +13917,60 @@ export interface components {
          * @enum {string}
          */
         UserAccessType: "regular" | "admin";
+        /**
+         * UserActivityCommentPage
+         * @description One keyset slice of the comments a user wrote, newest first.
+         */
+        UserActivityCommentPage: {
+            /** Items */
+            items: components["schemas"]["UserActivityCommentRead"][];
+            /** Next Cursor */
+            next_cursor?: string | null;
+            /** Num Records */
+            num_records: number;
+        };
+        /**
+         * UserActivityCommentRead
+         * @description A comment as its author's own listing shows it: on any activity, without the viewer-relative fields.
+         *
+         *     Attributes:
+         *         id: Comment ID.
+         *         activity_id: The activity the comment is on.
+         *         user_id: The comment's author.
+         *         body: The comment text, as written.
+         *         created_at: When the comment was left.
+         */
+        UserActivityCommentRead: {
+            /**
+             * Activity Id
+             * Format: uuid
+             * @description Activity the comment is on
+             */
+            activity_id: string;
+            /**
+             * Body
+             * @description Plain-text comment, as written
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description When the comment was left
+             */
+            readonly created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description Comment ID
+             */
+            readonly id: string;
+            /**
+             * User Id
+             * Format: uuid
+             * @description User who wrote the comment
+             */
+            user_id: string;
+        };
         /**
          * UserAdminCreate
          * @description An administrator's creation of a user, the body of ``POST /users``.
@@ -14218,6 +14818,7 @@ export interface components {
          *         hide_activity_location: Hide location setting.
          *         hide_activity_map: Hide map setting.
          *         hide_activity_hr: Hide heart rate setting.
+         *         hide_activity_calories: Hide calories setting.
          *         hide_activity_power: Hide power setting.
          *         hide_activity_cadence: Hide cadence setting.
          *         hide_activity_elevation: Hide elevation setting.
@@ -14309,6 +14910,11 @@ export interface components {
              * @description Hide activity cadence
              */
             hide_activity_cadence?: boolean | null;
+            /**
+             * Hide Activity Calories
+             * @description Hide activity calories
+             */
+            hide_activity_calories?: boolean | null;
             /**
              * Hide Activity Elevation
              * @description Hide activity elevation
@@ -14507,6 +15113,12 @@ export interface components {
              */
             hide_activity_cadence: boolean | null;
             /**
+             * Hide Activity Calories
+             * @description Hide activity calories
+             * @default false
+             */
+            hide_activity_calories: boolean | null;
+            /**
              * Hide Activity Elevation
              * @description Hide activity elevation
              * @default false
@@ -14617,6 +15229,12 @@ export interface components {
              */
             hide_activity_cadence: boolean | null;
             /**
+             * Hide Activity Calories
+             * @description Hide activity calories
+             * @default false
+             */
+            hide_activity_calories: boolean | null;
+            /**
              * Hide Activity Elevation
              * @description Hide activity elevation
              * @default false
@@ -14708,7 +15326,7 @@ export interface components {
         };
         /**
          * UserPublicRead
-         * @description What any signed-in viewer, or an anonymous one on a shared link, may learn about a user.
+         * @description What any signed-in viewer may learn about a user.
          *
          *     A deliberate subset of :class:`UserRead`: no email, birthdate, access level or account
          *     state, so a lookup cannot be used to harvest personal data or to probe who is an admin.
@@ -15041,6 +15659,29 @@ export interface components {
              * @description User ID that owns this session
              */
             user_id: string;
+        };
+        /**
+         * UserSharedLinkRead
+         * @description What an anonymous viewer of a shared link may learn about its owner: the name and the photo.
+         *
+         *     A subset of :class:`UserPublicRead`: no id, username or city, so a public link does not tell a stranger
+         *     which account posted it or where its owner lives.
+         *
+         *     Attributes:
+         *         name: User's full name.
+         *         photo_path: Servable URL of the user's photo.
+         */
+        UserSharedLinkRead: {
+            /**
+             * Name
+             * @description User's full name
+             */
+            name: string;
+            /**
+             * Photo Path
+             * @description Servable URL of the user's photo
+             */
+            photo_path?: string | null;
         };
         /**
          * UserSignup
@@ -15475,7 +16116,8 @@ export interface operations {
     list_own_activities: {
         parameters: {
             query?: {
-                type?: components["schemas"]["ActivityType"] | null;
+                /** @description Keep only activities of this type; repeat to keep any of several types */
+                type?: components["schemas"]["ActivityType"][] | null;
                 /** @description Keep only activities whose name contains this text */
                 name_contains?: string | null;
                 sort_by?: components["schemas"]["ActivitySortField"] | null;
@@ -15596,6 +16238,15 @@ export interface operations {
                     "application/json": components["schemas"]["ActivitiesBulkEditStatus"];
                 };
             };
+            /** @description The body names no field to change. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -15683,11 +16334,11 @@ export interface operations {
     create_bulk_import_from_archive: {
         parameters: {
             query?: {
-                /** @description The archive layout: `generic` for plain activity files, or a provider export such as `strava`. */
+                /** @description The archive layout: `generic` for plain activity files, or a provider export, `strava` or `garmin`. */
                 source?: string;
             };
             header?: {
-                /** @description Optional client-generated key. Replaying a request with the same key returns the original job instead of importing the file again. */
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -15710,6 +16361,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityIngestionJobRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -15759,7 +16419,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15808,7 +16468,7 @@ export interface operations {
     create_bulk_import_from_folder: {
         parameters: {
             query?: {
-                /** @description The folder layout: `generic` for plain activity files, or a provider export such as `strava`. */
+                /** @description The folder layout: `generic` for plain activity files, or a provider export, `strava` or `garmin`. */
                 source?: string;
             };
             header?: never;
@@ -15852,93 +16512,6 @@ export interface operations {
             };
             /** @description The request conflicts with the current state. */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The rate limit was reached. */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    /** @description The number of requests the limit that was reached allows in its window. */
-                    "X-RateLimit-Limit"?: number;
-                    /** @description The requests left in the window: always 0 on a 429. */
-                    "X-RateLimit-Remaining"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description A dependency is unavailable for a moment. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Unexpected error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    list_activity_exercise_titles: {
-        parameters: {
-            query?: {
-                page_number?: number | null;
-                num_records?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_ActivityExerciseTitlesRead_"];
-                };
-            };
-            /** @description The credential is missing, invalid or no longer valid. */
-            401: {
-                headers: {
-                    /** @description The authentication challenge. */
-                    "WWW-Authenticate"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The caller is signed in but not allowed, for example a scope is missing. */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16013,6 +16586,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityFeedPage"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_activity_heatmap: {
+        parameters: {
+            query: {
+                /** @description Keep only activities of this type; repeat to keep any of several types */
+                type?: components["schemas"]["ActivityType"][] | null;
+                /** @description The map zoom of the viewport */
+                zoom: number;
+                /** @description Western edge of the viewport, in degrees */
+                west: number;
+                /** @description Southern edge of the viewport, in degrees */
+                south: number;
+                /** @description Eastern edge of the viewport, in degrees */
+                east: number;
+                /** @description Northern edge of the viewport, in degrees */
+                north: number;
+                /** @description First day to include (inclusive, `YYYY-MM-DD`). */
+                start_date?: string | null;
+                /** @description Last day to include (inclusive, `YYYY-MM-DD`). Defaults to no upper bound. */
+                end_date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeatmapRead"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -16341,7 +17015,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Optional client-generated key. Replaying a request with the same key returns the original job instead of importing the file again. */
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
                 "Idempotency-Key"?: string | null;
             };
             path?: never;
@@ -16364,6 +17038,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityIngestionJobRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -16413,7 +17096,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -16835,6 +17518,436 @@ export interface operations {
             };
         };
     };
+    list_activity_comments: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityCommentPage"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_activity_comment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityCommentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Path of the new resource. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityCommentRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_activity_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityCommentRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_activity_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     read_activity_detail: {
         parameters: {
             query?: never;
@@ -16855,6 +17968,210 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityDetailRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    export_activity_file: {
+        parameters: {
+            query: {
+                /** @description The file format to write the activity as: `gpx` or `tcx`. */
+                format: components["schemas"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The activity written as the requested format. */
+            200: {
+                headers: {
+                    /** @description `no-store`: no cache may keep the response, which carries a token or a secret. */
+                    "Cache-Control"?: string;
+                    /** @description `no-cache`, for HTTP/1.0 caches. */
+                    Pragma?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gpx+xml": string;
+                    "application/vnd.garmin.tcx+xml": string;
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    download_activity_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The activity's original file. */
+            200: {
+                headers: {
+                    /** @description `no-store`: no cache may keep the response, which carries a token or a secret. */
+                    "Cache-Control"?: string;
+                    /** @description `no-cache`, for HTTP/1.0 caches. */
+                    Pragma?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gpx+xml": string;
+                    "application/vnd.ant.fit": string;
+                    "application/vnd.garmin.tcx+xml": string;
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -16977,6 +18294,521 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_activity_legs: {
+        parameters: {
+            query?: {
+                page_number?: number | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ActivitySummaryRead_"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_activity_likes: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLikePage"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_activity_like: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Path of the new resource. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLikeRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_activity_like: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+                like_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLikeRead"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_activity_like: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+                like_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17534,11 +19366,11 @@ export interface operations {
             };
         };
     };
-    list_activity_streams: {
+    read_activity_streams: {
         parameters: {
             query?: {
-                page_number?: number | null;
-                num_records?: number | null;
+                /** @description The most samples to return. A longer activity is averaged over this many equal-time buckets; omitted, 10000 */
+                max_points?: number;
             };
             header?: never;
             path: {
@@ -17554,103 +19386,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ActivityStreamResponse_"];
-                };
-            };
-            /** @description The credential is missing, invalid or no longer valid. */
-            401: {
-                headers: {
-                    /** @description The authentication challenge. */
-                    "WWW-Authenticate"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The caller is signed in but not allowed, for example a scope is missing. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The resource does not exist, or is concealed from the caller. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The rate limit was reached. */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    /** @description The number of requests the limit that was reached allows in its window. */
-                    "X-RateLimit-Limit"?: number;
-                    /** @description The requests left in the window: always 0 on a 429. */
-                    "X-RateLimit-Remaining"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description A dependency is unavailable for a moment. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Unexpected error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    read_activity_stream: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                activity_id: string;
-                stream_type: components["schemas"]["ActivityStreamType"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActivityStreamResponse"];
+                    "application/json": components["schemas"]["ActivitySamplesRead"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -18037,17 +19773,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogoutRead"];
-                };
-            };
-            /** @description The credential is missing, invalid or no longer valid. */
-            401: {
-                headers: {
-                    /** @description The authentication challenge. */
-                    "WWW-Authenticate"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The caller is signed in but not allowed, for example a scope is missing. */
@@ -18637,6 +20362,114 @@ export interface operations {
             };
             /** @description The caller is signed in but not allowed, for example a scope is missing. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    garminconnect_refetch_activity_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. The work runs in the background as a job; `Content-Location` names where to poll it. */
+            202: {
+                headers: {
+                    /** @description Path of the job to poll for the outcome, `/jobs/{job_id}`. */
+                    "Content-Location"?: string;
+                    /** @description Seconds to wait before the first poll. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GarminSyncStatus"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19295,7 +21128,10 @@ export interface operations {
     create_gear_component: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -19318,6 +21154,15 @@ export interface operations {
                     "application/json": components["schemas"]["GearComponentRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -19338,9 +21183,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19356,7 +21203,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -19949,7 +21796,10 @@ export interface operations {
     create_gear: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -19972,6 +21822,15 @@ export interface operations {
                     "application/json": components["schemas"]["GearRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -19992,9 +21851,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20010,7 +21871,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20688,7 +22549,10 @@ export interface operations {
     create_health_fasting: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -20711,6 +22575,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthFastingRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -20731,9 +22604,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20749,7 +22624,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -21567,7 +23442,10 @@ export interface operations {
     create_health_poop: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -21590,6 +23468,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthPoopRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -21610,9 +23497,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21628,7 +23517,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -22239,7 +24128,10 @@ export interface operations {
     create_health_sleep: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -22262,6 +24154,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthSleepRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -22282,9 +24183,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -22300,7 +24203,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23075,7 +24978,10 @@ export interface operations {
     create_health_steps: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23098,6 +25004,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthStepsRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -23118,9 +25033,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -23136,7 +25053,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -23781,6 +25698,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The user has no health targets yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The request conflicts with the current state. */
             409: {
                 headers: {
@@ -23959,7 +25885,10 @@ export interface operations {
     create_health_water: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -23982,6 +25911,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthWaterRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -24002,9 +25940,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -24020,7 +25960,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -24629,7 +26569,10 @@ export interface operations {
     create_health_weight: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -24652,6 +26595,15 @@ export interface operations {
                     "application/json": components["schemas"]["HealthWeightRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -24672,9 +26624,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -24690,7 +26644,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25293,7 +27247,10 @@ export interface operations {
     create_identity_provider: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -25316,6 +27273,15 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityProviderRead"];
                 };
             };
+            /** @description A URL field is plain http to a host outside the allowed hosts, or resolves to a non-public address. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -25336,9 +27302,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -25354,7 +27322,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25600,7 +27568,7 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityProviderRead"];
                 };
             };
-            /** @description The request is refused, for example `If-Match: *`. */
+            /** @description A URL field is plain http to a host outside the allowed hosts, or resolves to a non-public address; or `If-Match` is `*`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -26377,7 +28345,10 @@ export interface operations {
     add_contact: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26396,6 +28367,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveContactRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -26418,9 +28398,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -26436,7 +28418,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26682,7 +28664,10 @@ export interface operations {
     start_session: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -26701,6 +28686,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiveSessionStarted"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -26723,9 +28717,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -26741,7 +28737,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27567,7 +29563,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityNotificationRead"] | components["schemas"]["UserReferenceNotificationRead"] | components["schemas"]["AccountNoticeNotificationRead"] | components["schemas"]["StravaTokenExpiredNotificationRead"] | components["schemas"]["IdpLinkedNotificationRead"] | components["schemas"]["AccountSecurityChangedNotificationRead"] | components["schemas"]["NewDeviceSignInNotificationRead"];
+                    "application/json": components["schemas"]["ActivityNotificationRead"] | components["schemas"]["UserReferenceNotificationRead"] | components["schemas"]["ActivityInteractionNotificationRead"] | components["schemas"]["AccountNoticeNotificationRead"] | components["schemas"]["StravaTokenExpiredNotificationRead"] | components["schemas"]["IdpLinkedNotificationRead"] | components["schemas"]["AccountSecurityChangedNotificationRead"] | components["schemas"]["NewDeviceSignInNotificationRead"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -30344,7 +32340,10 @@ export interface operations {
     create_user_goal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -30367,6 +32366,15 @@ export interface operations {
                     "application/json": components["schemas"]["UserGoalRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -30387,9 +32395,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -30405,7 +32415,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -31024,6 +33034,121 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["BrowserFlowStartRead"];
                 };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    complete_idp_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                idp_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityProviderLinkComplete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
@@ -31782,6 +33907,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MFABackupCodesRead"];
+                };
+            };
+            /** @description The authenticator code that confirms the setup is wrong. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -32946,73 +35080,6 @@ export interface operations {
             };
         };
     };
-    list_public_activity_exercise_titles: {
-        parameters: {
-            query?: {
-                page_number?: number | null;
-                num_records?: number | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page_ActivityExerciseTitlesRead_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The rate limit was reached. */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    /** @description The number of requests the limit that was reached allows in its window. */
-                    "X-RateLimit-Limit"?: number;
-                    /** @description The requests left in the window: always 0 on a 429. */
-                    "X-RateLimit-Remaining"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description A dependency is unavailable for a moment. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Unexpected error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     read_public_activity: {
         parameters: {
             query?: never;
@@ -33105,7 +35172,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ActivityDetailRead"];
+                    "application/json": components["schemas"]["PublicActivityDetailRead"];
                 };
             };
             /** @description The resource does not exist, or is concealed from the caller. */
@@ -33241,6 +35308,162 @@ export interface operations {
             };
         };
     };
+    list_public_activity_legs: {
+        parameters: {
+            query?: {
+                page_number?: number | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ActivitySummaryRead_"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_public_activity_owner_photo: {
+        parameters: {
+            query: {
+                /** @description Signed photo access token */
+                t: string;
+            };
+            header?: never;
+            path: {
+                activity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The owner's profile photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_public_activity_sets: {
         parameters: {
             query?: {
@@ -33319,11 +35542,11 @@ export interface operations {
             };
         };
     };
-    list_public_activity_streams: {
+    read_public_activity_streams: {
         parameters: {
             query?: {
-                page_number?: number | null;
-                num_records?: number | null;
+                /** @description The most samples to return. A longer activity is averaged over this many equal-time buckets; omitted, 2000 */
+                max_points?: number;
             };
             header?: never;
             path: {
@@ -33339,83 +35562,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_ActivityStreamResponse_"];
-                };
-            };
-            /** @description The resource does not exist, or is concealed from the caller. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description The rate limit was reached. */
-            429: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    /** @description The number of requests the limit that was reached allows in its window. */
-                    "X-RateLimit-Limit"?: number;
-                    /** @description The requests left in the window: always 0 on a 429. */
-                    "X-RateLimit-Remaining"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description A dependency is unavailable for a moment. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before the request can succeed. */
-                    "Retry-After"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Unexpected error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    read_public_activity_stream: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                activity_id: string;
-                stream_type: components["schemas"]["ActivityStreamType"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ActivityStreamResponse"];
+                    "application/json": components["schemas"]["ActivitySamplesRead"];
                 };
             };
             /** @description The resource does not exist, or is concealed from the caller. */
@@ -34840,6 +36987,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description No custom login photo is stored. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The rate limit was reached. */
             429: {
                 headers: {
@@ -35196,6 +37352,61 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    read_upgrade_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeStatus"];
                 };
             };
             /** @description The rate limit was reached. */
@@ -35723,6 +37934,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The mail server did not accept the message. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description A dependency is unavailable for a moment. */
             503: {
                 headers: {
@@ -35998,6 +38218,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description The log viewer is not available on this deployment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -36179,6 +38408,15 @@ export interface operations {
             };
             /** @description The caller is signed in but not allowed, for example a scope is missing. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The log viewer is not available, or no log has been written. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -36786,6 +39024,10 @@ export interface operations {
             /** @description Successful Response */
             201: {
                 headers: {
+                    /** @description `no-store`: no cache may keep the response, which carries a token or a secret. */
+                    "Cache-Control"?: string;
+                    /** @description `no-cache`, for HTTP/1.0 caches. */
+                    Pragma?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -37159,7 +39401,10 @@ export interface operations {
     create_user: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -37182,6 +39427,15 @@ export interface operations {
                     "application/json": components["schemas"]["UserRead"];
                 };
             };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description The credential is missing, invalid or no longer valid. */
             401: {
                 headers: {
@@ -37202,9 +39456,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -37220,7 +39476,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -37514,7 +39770,8 @@ export interface operations {
     list_user_activities: {
         parameters: {
             query?: {
-                type?: components["schemas"]["ActivityType"] | null;
+                /** @description Keep only activities of this type; repeat to keep any of several types */
+                type?: components["schemas"]["ActivityType"][] | null;
                 /** @description Keep only activities whose name contains this text */
                 name_contains?: string | null;
                 sort_by?: components["schemas"]["ActivitySortField"] | null;
@@ -37664,6 +39921,220 @@ export interface operations {
             };
             /** @description The resource does not exist, or is concealed from the caller. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_activity_comments_user: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                num_records?: number | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserActivityCommentPage"];
+                };
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The rate limit was reached. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    /** @description The number of requests the limit that was reached allows in its window. */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description The requests left in the window: always 0 on a 429. */
+                    "X-RateLimit-Remaining"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency is unavailable for a moment. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_activity_comment_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+                comment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The credential is missing, invalid or no longer valid. */
+            401: {
+                headers: {
+                    /** @description The authentication challenge. */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The caller is signed in but not allowed, for example a scope is missing. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The resource does not exist, or is concealed from the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request conflicts with the current state. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The body is larger than the route accepts. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38400,7 +40871,10 @@ export interface operations {
     follow_user: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Optional client-generated key, a quoted string of 1 to 255 printable ASCII characters (`"8e03978e"`). A repeat of the same request with the same key is answered with the first outcome instead of being done twice; the same key with another request is refused. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 user_id: string;
             };
@@ -38415,6 +40889,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowRelationshipRead"];
+                };
+            };
+            /** @description The request is refused. A malformed `Idempotency-Key` is refused with this status. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description The credential is missing, invalid or no longer valid. */
@@ -38446,16 +40929,18 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description The request conflicts with the current state. */
+            /** @description The request conflicts with the current state. A request whose `Idempotency-Key` is still being served is answered with this status and `Retry-After`. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before the request can succeed. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
-            /** @description Validation Error */
+            /** @description The request does not match the schema. An `Idempotency-Key` already used for a different request is refused with this status. */
             422: {
                 headers: {
                     [name: string]: unknown;

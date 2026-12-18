@@ -22,7 +22,10 @@
     "rowing": "Veslovanie a pádlovanie",
     "winterSports": "Zimné športy",
     "waterSports": "Vodné športy",
-    "skating": "Korčuľovanie"
+    "skating": "Korčuľovanie",
+    "climbing": "Climbing",
+    "fitness": "Posilňovňa a fitness",
+    "multisport": "Multisport"
   },
   "idle": {
     "title": "Hľadať v Endurain",

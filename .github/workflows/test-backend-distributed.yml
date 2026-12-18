@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - master
+      - release/**
     paths:
       - backend/**
       - .github/workflows/test-backend-distributed.yml
@@ -33,26 +34,42 @@ permissions:
 jobs:
 
   test-distributed:
-    name: Backend (distributed, ${{ matrix.name }})
+    name: Backend (distributed, ${{ matrix.group.name }}, PostgreSQL ${{ matrix.postgres.version }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
-      # One group failing says nothing about the others.
+      # One group or PostgreSQL version failing says nothing about the others.
       fail-fast: false
       matrix:
-        include:
+        postgres:
+          # The oldest supported major version and the one the compose file runs.
+          - version: 17
+            image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          - version: 18
+            image: postgres:18@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+        group:
           - name: uploads
             tests: tests/distributed/test_uploads_across_processes.py
           - name: worker crash
             tests: tests/distributed/test_worker_recovery.py::test_a_job_whose_worker_is_killed_is_finished_by_another_worker
           - name: lease heartbeat
             tests: tests/distributed/test_worker_recovery.py::test_a_handler_that_outlives_its_lease_is_not_taken_over
+          - name: idempotency
+            tests: tests/distributed/test_idempotency_across_processes.py
+          - name: followers
+            tests: tests/distributed/test_followers_across_processes.py
+          - name: realtime
+            tests: tests/distributed/test_realtime_across_processes.py
+          - name: shared state
+            tests: tests/distributed/test_shared_state_across_processes.py
+          - name: concurrent startup
+            tests: tests/distributed/test_startup_across_processes.py
     # Disposable infrastructure shared by every process the tests start. The
     # tests create and drop a database of their own, flush this Redis database
     # and empty the bucket.
     services:
       postgres:
-        image: postgres:18@sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc
+        image: ${{ matrix.postgres.image }}
         env:
           POSTGRES_USER: endurain
           POSTGRES_PASSWORD: test
@@ -84,7 +101,7 @@ jobs:
           fetch-depth: 1
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           working-directory: backend
 
@@ -108,4 +125,4 @@ jobs:
           TEST_REDIS_URL: redis://localhost:6379/0
           TEST_S3_ENDPOINT_URL: http://localhost:9090
         # The coverage gate belongs to the main job; these tests only run the app in child processes.
-        run: uv run --no-sync pytest -m distributed --no-cov ${{ matrix.tests }}
+        run: uv run --no-sync pytest -m distributed --no-cov ${{ matrix.group.tests }}

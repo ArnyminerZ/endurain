@@ -18,6 +18,8 @@
     "snowboard": "Snowboard",
     "windsurf": "Szörfdeszka",
     "waterSportsBoard": "Vízisportdeszka",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Felszerelés"
   },
   "actions": {

@@ -4,7 +4,7 @@ This guide explains how to install **Endurain** bare-metal on Debian without Doc
 
 ## Platform requirements
 
-- Python 3.13 or newer (`requires-python` in `backend/pyproject.toml`).
+- Python 3.15 or newer (`requires-python` in `backend/pyproject.toml`).
 - glibc 2.27 or newer on x86_64 and aarch64. The locked dependencies (`numpy`, `pillow`, `psycopg-binary`) ship prebuilt wheels for `manylinux_2_27` and later, so an older libc falls back to building them from source.
 - On musl (Alpine, the Docker image), musl 1.2 or newer (`musllinux_1_2`).
 
@@ -25,8 +25,8 @@ apt install -y \
 Install the required tools from their official sources:
 
 - uv (Python) → https://docs.astral.sh/uv/
-- Node.js 24 → https://nodejs.org/en/download
-- PostgreSQL 18 → https://www.postgresql.org/download/
+- Node.js 26 → https://nodejs.org/en/download
+- PostgreSQL 17 or later → https://www.postgresql.org/download/ (the build must include ICU, as the official packages and the `postgres` image do; Endurain's case-insensitive search relies on it, and it must be built with lz4, as they are, because the samples migration sets `COMPRESSION lz4`)
 
 ## 3. Download Endurain Release
 
@@ -60,11 +60,12 @@ Copy the provided example.
 cp /path/to/endurain/.env.example /path/to/endurain/.env
 ```
 
-Generate your `SECRET_KEY` and `FERNET_KEY`. These keys are required for Endurain to work, so be sure to paste them into your `.env` file. You can run the commands below or use the [Secret Generators](../tools.md#secret-generators) tool.
+The `DB_PASSWORD`, `SECRET_KEY` and `FERNET_KEY` values in `.env.example` are published, so anyone can read them, and Endurain refuses to start while any of them is still set. Generate your own and paste them into your `.env` file. You can run the commands below or use the [Secret Generators](../tools.md#secret-generators) tool. `DB_PASSWORD` is also the password you give the `endurain` database user in step 7.
 
 ```bash
+openssl rand -hex 32 # DB_PASSWORD
 openssl rand -hex 32 # SECRET_KEY
-openssl rand -base64 32 # FERNET_KEY
+openssl rand -base64 32 | tr '+/' '-_' # FERNET_KEY
 ```
 
 Edit `.env` file.
@@ -116,24 +117,16 @@ Run the following commands to create a PostgreSQL user and database for Endurain
 
 ```bash
 sudo -u postgres createuser -P endurain
-sudo -u postgres createdb -O endurain endurain
+sudo -u postgres createdb -O endurain -E UTF8 -T template0 endurain
 ```
 
-Check that the PostgreSQL client and server encodings are set to UTF-8.
+Check that the database is encoded in UTF8:
 
 ```bash
-sudo -u postgres psql -c "SHOW client_encoding;"
-sudo -u postgres psql -c "SHOW server_encoding;"
+sudo -u postgres psql -d endurain -c "SHOW server_encoding;"
 ```
 
-If either value is SQL_ASCII, set UTF-8 explicitly for the user and the database.
-
-```bash
-sudo -u postgres psql -c "ALTER ROLE endurain SET client_encoding = 'UTF8';"
-sudo -u postgres psql -c "ALTER DATABASE endurain SET client_encoding = 'UTF8';"
-```
-
-This ensures that all connections to the endurain database default to proper UTF-8 encoding.
+Endurain's text search needs a UTF8 database and refuses to start on any other encoding (such as `SQL_ASCII` or `LATIN1`). A database's encoding is fixed when it is created, and setting `client_encoding` does not change it: create a new database with `-E UTF8 -T template0` as above, and move an existing one by dumping it and restoring the dump into the new database.
 
 ## 8. Systemd Service
 

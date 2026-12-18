@@ -18,6 +18,8 @@
     "snowboard": "单板滑雪板",
     "windsurf": "帆板",
     "waterSportsBoard": "水上运动板",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "装备"
   },
   "actions": {

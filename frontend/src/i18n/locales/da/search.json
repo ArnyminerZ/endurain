@@ -22,7 +22,10 @@
     "rowing": "Roning og padling",
     "winterSports": "Vintersport",
     "waterSports": "Vandsport",
-    "skating": "Skøjteløb"
+    "skating": "Skøjteløb",
+    "climbing": "Climbing",
+    "fitness": "Fitness og styrke",
+    "multisport": "Multisport"
   },
   "idle": {
     "title": "Søg i Endurain",

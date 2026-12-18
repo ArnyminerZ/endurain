@@ -6,6 +6,7 @@ import {
   Footprints,
   Mountain,
   MountainSnow,
+  Route,
   Sailboat,
   Snowflake,
   Waves,
@@ -22,8 +23,7 @@ import type { ActivityType } from '../types'
 
 /**
  * Maps each backend activity type to its i18n label key under the
- * `activities.types` namespace. Mirrors v1's `activityLabelMap` so labels stay
- * consistent across the two frontends.
+ * `activities.types` namespace.
  */
 export const ACTIVITY_TYPE_LABEL_KEYS: Record<ActivityType, string> = {
   run: 'activities.types.run',
@@ -78,6 +78,7 @@ export const ACTIVITY_TYPE_LABEL_KEYS: Record<ActivityType, string> = {
   mountaineering: 'activities.types.mountaineering',
   indoor_climbing: 'activities.types.indoorClimbing',
   dog_walk: 'activities.types.dogWalk',
+  multisport: 'activities.types.multisport',
 }
 
 /**
@@ -130,7 +131,17 @@ const RACQUET_TYPES = new Set<ActivityType>([
 ])
 const ROWING_TYPES = new Set<ActivityType>(['rowing', 'kayaking'])
 const SNOW_SKIING_TYPES = new Set<ActivityType>(['alpine_ski', 'nordic_ski', 'snow_shoeing'])
+const FITNESS_TYPES = new Set<ActivityType>([
+  'workout',
+  'yoga',
+  'strength_training',
+  'crossfit',
+  'cardio_training',
+  'hiit',
+  'jump_rope',
+])
 
+const MULTISPORT_TYPE: ActivityType = 'multisport'
 const SNOWBOARD_TYPE: ActivityType = 'snowboard'
 const WINDSURF_TYPE: ActivityType = 'windsurf'
 const SAILING_TYPE: ActivityType = 'sailing'
@@ -166,6 +177,16 @@ export function activityTypeIsWalking(type: ActivityType): boolean {
 /** @returns Whether the type is a racquet sport. */
 export function activityTypeIsRacquet(type: ActivityType): boolean {
   return RACQUET_TYPES.has(type)
+}
+
+/** @returns Whether the type is a gym or fitness session (workout, strength, yoga, HIIT, ...). */
+export function activityTypeIsFitness(type: ActivityType): boolean {
+  return FITNESS_TYPES.has(type)
+}
+
+/** @returns Whether the type is a multisport activity, the parent of its legs. */
+export function activityTypeIsMultisport(type: ActivityType): boolean {
+  return type === MULTISPORT_TYPE
 }
 
 /** @returns Whether the type is a rowing/kayaking discipline. */
@@ -259,11 +280,10 @@ export function lapCyclesLabelKey(type: ActivityType): string {
 }
 
 /**
- * Maps an activity type to the gear type whose gears may be associated with it,
- * mirroring v1's `ActivityView.getGearsByActivityType`. Returns `null` for
+ * Maps an activity type to the gear type whose gears may be associated with it. Returns `null` for
  * activity families that have no associated gear (e.g. strength, cardio, HIIT).
  * Running/walking is checked before snow sports so snowshoeing (type 44, which
- * is in both groups) resolves to shoes, matching v1's branch order.
+ * is in both groups) resolves to shoes.
  *
  * @param type - The activity type.
  * @returns The gear type, or `null` when no gear applies.
@@ -306,7 +326,7 @@ export function activityTypeIsVirtual(type: ActivityType): boolean {
 
 /**
  * Whether speed should be expressed in knots (marine sports), overriding the
- * user's metric/imperial preference, mirroring v1.
+ * user's metric/imperial preference.
  *
  * @param type - The activity type.
  * @returns Whether knots apply.
@@ -317,7 +337,7 @@ export function activityTypeUsesKnots(type: ActivityType): boolean {
 
 /**
  * Whether the activity is primarily distance-paced (pace metric) rather than
- * speed-based, mirroring v1's pace-vs-speed split.
+ * speed-based.
  *
  * @param type - The activity type.
  * @returns Whether pace (not speed) is the headline tempo metric.
@@ -354,7 +374,7 @@ const NON_DISTANCE_TYPES = new Set<ActivityType>([
 
 /**
  * Whether an activity is distance-based (shows distance/pace/elevation) versus
- * a non-distance session (gym/strength/racquet), mirroring v1's summary split.
+ * a non-distance session (gym/strength/racquet).
  *
  * @param type - The activity type.
  * @returns Whether the activity is distance-based.
@@ -364,7 +384,7 @@ export function activityTypeIsDistanceBased(type: ActivityType): boolean {
 }
 
 /**
- * Maps an activity type to one of the five badge colour categories the
+ * Maps an activity type to one of the badge colour categories the
  * {@link ActivityTypeBadge} primitive supports.
  *
  * @param type - The activity type.
@@ -383,6 +403,9 @@ export function activityBadgeCategory(type: ActivityType): ActivityBadgeType {
   if (activityTypeIsWalking(type)) {
     return 'hiking'
   }
+  if (activityTypeIsMultisport(type)) {
+    return 'multisport'
+  }
   return 'other'
 }
 
@@ -399,6 +422,9 @@ export function activityTypeIcon(type: ActivityType): LucideIcon {
   }
   if (activityTypeIsClimbing(type)) {
     return Mountain
+  }
+  if (activityTypeIsMultisport(type)) {
+    return Route
   }
   if (activityTypeIsRunning(type) || activityTypeIsWalking(type)) {
     return Footprints

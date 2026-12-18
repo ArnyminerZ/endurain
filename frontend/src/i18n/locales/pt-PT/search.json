@@ -22,7 +22,10 @@
     "rowing": "Remo e paddling",
     "winterSports": "Desportos de inverno",
     "waterSports": "Desportos aquáticos",
-    "skating": "Patinagem"
+    "skating": "Patinagem",
+    "climbing": "Climbing",
+    "fitness": "Ginásio e fitness",
+    "multisport": "Multidesporto"
   },
   "idle": {
     "title": "Pesquisar no Endurain",

@@ -72,7 +72,7 @@ class LivePointIn(BaseModel):
     horizontal_accuracy: float | None = Field(default=None, ge=0, le=live_tracking_constants.MAX_HORIZONTAL_ACCURACY_M)
 
     @model_validator(mode="after")
-    def _signal_has_a_type(self) -> "LivePointIn":
+    def _signal_has_a_type(self) -> LivePointIn:
         """Require the measurement type with a dBm reading, and the reading with a type.
 
         Returns:

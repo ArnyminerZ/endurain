@@ -22,7 +22,10 @@
     "rowing": "Веслування",
     "winterSports": "Зимові види спорту",
     "waterSports": "Водні види спорту",
-    "skating": "Катання на ковзанах"
+    "skating": "Катання на ковзанах",
+    "climbing": "Climbing",
+    "fitness": "Тренажерний зал і фітнес",
+    "multisport": "Мультиспорт"
   },
   "idle": {
     "title": "Пошук у Endurain",

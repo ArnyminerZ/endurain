@@ -22,7 +22,10 @@
     "rowing": "Soutu ja melonta",
     "winterSports": "Talviurheilu",
     "waterSports": "Vesiurheilu",
-    "skating": "Luistelu"
+    "skating": "Luistelu",
+    "climbing": "Climbing",
+    "fitness": "Kuntosali ja kuntoilu",
+    "multisport": "Monilaji"
   },
   "idle": {
     "title": "Hae Endurainista",

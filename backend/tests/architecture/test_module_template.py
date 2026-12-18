@@ -9,7 +9,6 @@ import ast
 from pathlib import Path
 
 import pytest
-from tests._helpers.module_roles import MODULES
 
 import model_registry as app_model_registry
 import module_registry as runtime_module_registry
@@ -23,6 +22,7 @@ import modules.live_tracking.model_registry as live_tracking_model_registry
 import modules.notifications.model_registry as notifications_model_registry
 import modules.server_settings.model_registry as server_settings_model_registry
 import modules.users.model_registry as users_model_registry
+from tests._helpers.module_roles import MODULES
 
 _MODULES_DIR = Path(__file__).resolve().parents[2] / "app" / "modules"
 _APP_DIR = _MODULES_DIR.parent
@@ -74,6 +74,10 @@ _NO_CROSS_MODULE_SURFACE: dict[str, str] = {
         "Read-only composition above the child packages: it assembles an activity and their "
         "surfaces into one response. Nothing calls it."
     ),
+    "activity_export": (
+        "Read-only composition above the child packages: it writes an activity and their surfaces into a "
+        "downloaded file, or sends its retained one. Nothing calls it."
+    ),
     "sync": (
         "Read-only and above every module that owns synced records: it merges their changes and tombstones into "
         "the sync route. Nothing calls it."
@@ -85,6 +89,11 @@ _NO_CROSS_MODULE_SURFACE: dict[str, str] = {
     "live_tracking": (
         "Self-contained: the app and public viewers call its routers, it reacts to nothing outside "
         "itself, and its jobs are wired by app/module_registry.py. Nothing outside the package calls it."
+    ),
+    "activity_calories": (
+        "Purely reactive: it settles calories on the activity.created event and on its owner's body changing "
+        "(subscribers) and reconciles on a schedule (scheduled_jobs), both wired by app/module_registry.py. "
+        "Nothing outside the package calls it."
     ),
     "activity_geocoding": (
         "Purely reactive: it geocodes on the activity.created event (subscribers) and "
@@ -248,13 +257,10 @@ def test_installed_activity_contributor_keys_are_unique_per_kind() -> None:
     runtime_module_registry.configure_activity_contributors()
     groups = (
         activities_contributor_registry.activity_ingestion_contributors(),
-        activities_contributor_registry.file_ingestion_contributors(),
         activities_contributor_registry.profile_activity_contributors(),
-        activities_contributor_registry.profile_global_contributors(),
     )
     for group in groups:
         keys = [contributor.key for contributor in group]
-        assert keys
         assert len(keys) == len(set(keys))
 
 

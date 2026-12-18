@@ -1,1 +1,72 @@
-{}
+{
+  "title": "Live tracking",
+  "loading": "Loading live tracking",
+  "live": "Live",
+  "reconnecting": "Reconnecting…",
+  "sharing": "{name} is sharing their activity live",
+  "waiting": "Waiting for the first position…",
+  "updated": "Updated {time} ago",
+  "stale": "No update for {time}. The phone may be offline.",
+  "ago": {
+    "seconds": "{n} s",
+    "minutes": "{n} min",
+    "hours": "{n} h"
+  },
+  "metrics": {
+    "elapsed": "Elapsed",
+    "heartRate": "Heart rate",
+    "speed": "Speed",
+    "elevation": "Elevation",
+    "cadence": "Cadence",
+    "temperature": "Temperature",
+    "skinTemperature": "Skin temperature",
+    "gadgetBattery": "Gadget battery",
+    "phoneBattery": "Phone battery",
+    "phoneSignal": "Phone signal",
+    "position": "Position"
+  },
+  "ended": {
+    "title": "This live tracking has ended",
+    "message": "The link only works while the activity is being recorded."
+  },
+  "error": {
+    "title": "Couldn't load live tracking",
+    "message": "Check your connection and try again."
+  },
+  "devices": {
+    "gadget": "Gadget",
+    "phone": "Phone"
+  },
+  "alerts": {
+    "batteryLow": "{device} battery low: {percent}%",
+    "batteryCritical": "{device} battery critically low: {percent}%",
+    "weakSignal": "Weak phone signal",
+    "noSignal": "No phone signal",
+    "poorGps": "The position may be inaccurate"
+  },
+  "signal": {
+    "label": "{level} of 4 bars",
+    "level": {
+      "0": "No signal",
+      "1": "Weak",
+      "2": "Fair",
+      "3": "Good",
+      "4": "Great"
+    }
+  },
+  "position": {
+    "gps": "GPS",
+    "source": {
+      "gadget": "Gadget GPS",
+      "phone": "Phone GPS"
+    },
+    "quality": {
+      "good": "Precise",
+      "fair": "Approximate",
+      "poor": "Rough"
+    },
+    "qualityLabel": "GPS accuracy: {quality}",
+    "accuracy": "±{meters} m",
+    "satellites": "{count} satellites"
+  }
+}

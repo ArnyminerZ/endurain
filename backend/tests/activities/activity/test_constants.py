@@ -9,7 +9,7 @@ from modules.activities.activity.constants import (
     ACTIVITY_NAME_TO_ID,
     ACTIVITY_TYPES_BY_SPORT,
     define_activity_type,
-    is_running_cadence_type,
+    is_step_cadence_type,
     set_activity_name_based_on_activity_type,
 )
 
@@ -79,30 +79,30 @@ class TestForkActivityTypes:
     """Climbing, mountaineering and dog walk types added in this fork."""
 
     def test_ids_to_names(self):
-        assert ACTIVITY_ID_TO_NAME[48] == "Rock climbing"
-        assert ACTIVITY_ID_TO_NAME[49] == "Bouldering"
-        assert ACTIVITY_ID_TO_NAME[50] == "Mountaineering"
-        assert ACTIVITY_ID_TO_NAME[51] == "Indoor climbing"
-        assert ACTIVITY_ID_TO_NAME[52] == "Dog walk"
+        assert ACTIVITY_ID_TO_NAME[1000] == "Rock climbing"
+        assert ACTIVITY_ID_TO_NAME[1001] == "Bouldering"
+        assert ACTIVITY_ID_TO_NAME[1002] == "Mountaineering"
+        assert ACTIVITY_ID_TO_NAME[1003] == "Indoor climbing"
+        assert ACTIVITY_ID_TO_NAME[1004] == "Dog walk"
 
     def test_names_to_ids(self):
-        assert ACTIVITY_NAME_TO_ID["rock_climbing"] == 48
-        assert ACTIVITY_NAME_TO_ID["climbing"] == 48
-        assert ACTIVITY_NAME_TO_ID["bouldering"] == 49
-        assert ACTIVITY_NAME_TO_ID["mountaineering"] == 50
-        assert ACTIVITY_NAME_TO_ID["indoor_climbing"] == 51
-        assert ACTIVITY_NAME_TO_ID["dog_walk"] == 52
-        assert ACTIVITY_NAME_TO_ID["dogwalk"] == 52
+        assert ACTIVITY_NAME_TO_ID["rock_climbing"] == 1000
+        assert ACTIVITY_NAME_TO_ID["climbing"] == 1000
+        assert ACTIVITY_NAME_TO_ID["bouldering"] == 1001
+        assert ACTIVITY_NAME_TO_ID["mountaineering"] == 1002
+        assert ACTIVITY_NAME_TO_ID["indoor_climbing"] == 1003
+        assert ACTIVITY_NAME_TO_ID["dog_walk"] == 1004
+        assert ACTIVITY_NAME_TO_ID["dogwalk"] == 1004
 
     def test_dog_walk_counts_as_walk(self):
-        assert 52 in ACTIVITY_TYPES_BY_SPORT["walk"]
+        assert 1004 in ACTIVITY_TYPES_BY_SPORT["walk"]
 
 
-class TestIsRunningCadenceType:
-    def test_running_types(self):
-        for type_id in (1, 2, 3, 34, 40):
-            assert is_running_cadence_type(type_id) is True
+class TestIsStepCadenceType:
+    def test_running_walking_hiking_and_snowshoeing_types(self):
+        for type_id in (1, 2, 3, 34, 40, 11, 31, 12, 44):
+            assert is_step_cadence_type(type_id) is True
 
-    def test_non_running_types(self):
-        for type_id in (4, 8, 11, 13, None):
-            assert is_running_cadence_type(type_id) is False
+    def test_other_types(self):
+        for type_id in (4, 8, 13, 15, None):
+            assert is_step_cadence_type(type_id) is False

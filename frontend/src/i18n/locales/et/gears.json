@@ -18,6 +18,8 @@
     "snowboard": "Lumelaud",
     "windsurf": "Purjelaud",
     "waterSportsBoard": "Veespordilaud",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Varustus"
   },
   "actions": {

@@ -3,19 +3,18 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tests._helpers.db import create_sqlite_session
+from tests._factories.users import make_user
 
 USER_ID = uuid.UUID("00000000-0000-4000-8000-000000000007")
 OTHER_USER_ID = uuid.UUID("00000000-0000-4000-8000-000000000008")
 
 
 @pytest.fixture
-def db():
-    session = create_sqlite_session()
-    try:
-        yield session
-    finally:
-        session.close()
+def db(db):
+    """The database session with the two users the live tracking tests act as."""
+    for user_id in (USER_ID, OTHER_USER_ID):
+        make_user(db, id=user_id)
+    return db
 
 
 @pytest.fixture
