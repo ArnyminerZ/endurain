@@ -68,18 +68,48 @@ function hexToRgba(hex: string, alpha: number): string {
  */
 const AREA_FILL_ALPHA = 0.15
 
-/** Radius of the marker drawn when a series has a single point (a line needs two to show). */
-const SINGLE_POINT_RADIUS = 4
+/** Radius of the marker drawn on a point no line segment reaches (a line needs two points to show). */
+const LONE_POINT_RADIUS = 4
 
 /**
- * Point marker radius for a series: hidden on lines with several points, but
- * visible when there is only one so it still renders.
+ * Point marker radius for each point of a series: hidden where the line passes
+ * through it, but visible on a point with no drawn neighbour, so it still renders.
  *
  * @param data - The series values.
- * @returns The Chart.js `pointRadius`.
+ * @param xValues - Each value's x position, when the chart has a linear x-axis.
+ * @returns The Chart.js `pointRadius` of each point.
  */
-function pointRadiusFor(data: readonly number[]): number {
-  return data.length === 1 ? SINGLE_POINT_RADIUS : 0
+function pointRadiiFor(data: readonly number[], xValues: readonly number[] | undefined): number[] {
+  const drawn = data.map(
+    (y, index) => Number.isFinite(y) && (!xValues || Number.isFinite(xValues[index])),
+  )
+  return drawn.map((isDrawn, index) =>
+    isDrawn && !drawn[index - 1] && !drawn[index + 1] ? LONE_POINT_RADIUS : 0,
+  )
+}
+
+/**
+ * Drops the round tick next to the first or last tick when it sits closer than half a tick
+ * spacing, so the bound labels Chart.js adds at the data's ends never overprint it.
+ *
+ * @param scale - The scale whose built ticks are thinned in place.
+ */
+function dropTicksCrowdingBounds(scale: { ticks: { value: number }[] }): void {
+  const { ticks } = scale
+  if (ticks.length < 3) {
+    return
+  }
+  const [first, second, third] = ticks
+  const [last, beforeLast, beforeThat] = [...ticks].reverse()
+  // Judge both ends before removing either, so a drop never shifts the other's positions.
+  const dropLast = last!.value - beforeLast!.value < (beforeLast!.value - beforeThat!.value) / 2
+  const dropFirst = second!.value - first!.value < (third!.value - second!.value) / 2
+  if (dropLast) {
+    ticks.splice(ticks.length - 2, 1)
+  }
+  if (dropFirst) {
+    ticks.splice(1, 1)
+  }
 }
 
 /**
@@ -95,24 +125,29 @@ export function buildChartConfiguration(
   palette: readonly string[] = DEFAULT_CHART_PALETTE,
 ): ChartConfiguration<'line' | 'bar'> {
   const type: 'line' | 'bar' = options.kind === 'bar' ? 'bar' : 'line'
+  const { xValues, xFormat } = options
+  // On a linear x-axis each value is a point at its x; on a category axis it sits at its label.
+  const points = (data: number[]): number[] | { x: number; y: number }[] =>
+    xValues ? data.map((y, index) => ({ x: xValues[index] ?? Number.NaN, y })) : data
+  const formatX = (value: number): string => xFormat?.(value) ?? String(value)
 
   const datasets: ChartDataset<'line' | 'bar'>[] = options.series.map((series, index) => {
     const color = colorFor(index, series.color, palette)
     // A dashed series is a reference/target line: render it as a dashed line
     // overlay regardless of the chart's geometry, so it sits on top of bars as a
-    // mixed bar/line chart — mirroring v1's dashed target lines.
+    // mixed bar/line chart.
     if (series.dashed) {
       return {
         type: 'line',
         label: series.label,
-        data: series.data,
+        data: points(series.data),
         borderColor: color,
         backgroundColor: color,
         borderWidth: 2,
         borderDash: [6, 6],
         fill: false,
         tension: 0,
-        pointRadius: pointRadiusFor(series.data),
+        pointRadius: pointRadiiFor(series.data, xValues),
       }
     }
     // Line/area charts get a flat translucent fill below the line (a calm tint,
@@ -120,20 +155,20 @@ export function buildChartConfiguration(
     const filled = type === 'line'
     return {
       label: series.label,
-      data: series.data,
+      data: points(series.data),
       borderColor: color,
       backgroundColor: filled ? hexToRgba(color, AREA_FILL_ALPHA) : color,
       borderWidth: 2,
       fill: filled,
       tension: 0.3,
-      pointRadius: pointRadiusFor(series.data),
+      pointRadius: pointRadiiFor(series.data, xValues),
     }
   })
 
   return {
     type,
     data: {
-      labels: options.labels ?? [],
+      labels: xValues ? undefined : (options.labels ?? []),
       datasets,
     },
     options: {
@@ -148,7 +183,12 @@ export function buildChartConfiguration(
             // X value (tooltip title): append the axis unit (e.g. `0.7 km`) so a
             // hover is self-describing. Distance-less charts pass no unit.
             title: (items) => {
-              const raw = items[0]?.label ?? ''
+              const item = items[0]
+              let raw = item?.label ?? ''
+              if (xValues) {
+                const x = item?.parsed.x
+                raw = typeof x === 'number' ? formatX(x) : ''
+              }
               return options.xUnit && raw ? `${raw} ${options.xUnit}` : raw
             },
             // Y value: `<series>: <formatted>` using the domain formatter.
@@ -163,7 +203,8 @@ export function buildChartConfiguration(
           },
         },
         // Interactive pan/zoom along the distance axis; wheel + drag on
-        // desktop, pinch on touch (the v2 plugin handles pinch natively).
+        // desktop, pinch on touch (the plugin handles pinch natively). Zooming
+        // out and panning stop at the axis range the chart first drew.
         zoom: options.zoom
           ? {
               zoom: {
@@ -172,11 +213,24 @@ export function buildChartConfiguration(
                 mode: 'x',
               },
               pan: { enabled: true, mode: 'x' },
+              limits: { x: { min: 'original', max: 'original' } },
             }
           : undefined,
       },
       scales: {
-        x: { display: true },
+        x: {
+          display: true,
+          title: { display: Boolean(options.xTitle), text: options.xTitle ?? '' },
+          // A linear axis spans the data, so it ends at the last sample rather than a round tick.
+          ...(xValues
+            ? {
+                type: 'linear',
+                bounds: 'data',
+                afterBuildTicks: dropTicksCrowdingBounds,
+                ticks: { callback: (value) => formatX(Number(value)) },
+              }
+            : {}),
+        },
         y: {
           display: true,
           reverse: options.invertY ?? false,
@@ -220,7 +274,8 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
             return
           }
           chart.data = nextConfig.data
-          chart.options.locale = nextConfig.options?.locale
+          // All of them, not only the locale: the formatters live in the options too.
+          chart.options = nextConfig.options ?? {}
           chart.update()
         },
         destroy(): void {

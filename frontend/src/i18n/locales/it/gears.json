@@ -18,6 +18,8 @@
     "snowboard": "Snowboard",
     "windsurf": "Tavola da windsurf",
     "waterSportsBoard": "Tavola per sport acquatici",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Attrezzatura"
   },
   "actions": {

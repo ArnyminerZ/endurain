@@ -18,7 +18,7 @@ router = APIRouter()
     "/{token}",
     response_model=live_tracking_schema.PublicLiveView,
 )
-@core_rate_limit.limiter.limit(core_rate_limit.PUBLIC_VIEW)
+@core_rate_limit.limiter.limit(core_rate_limit.PUBLIC_VIEW, key_func=core_rate_limit.client_network_key)
 def read_public_live_session(
     request: Request,
     response: Response,

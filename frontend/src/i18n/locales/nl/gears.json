@@ -18,6 +18,8 @@
     "snowboard": "Snowboard",
     "windsurf": "Windsurfplank",
     "waterSportsBoard": "Watersportplank",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Uitrusting"
   },
   "actions": {

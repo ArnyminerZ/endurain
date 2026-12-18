@@ -32,7 +32,7 @@ import shutil
 import tempfile
 import zipfile
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import MappingProxyType
@@ -73,20 +73,26 @@ logger = core_logger.get_logger(__name__)
 # ---------------------------------------------------------------------------
 
 # Activity files (.gpx/.tcx/.fit) and gzip-wrapped variants can be
-# large multi-day .fit files. 200 MiB matches the historical cap
-# enforced by the legacy activity-upload helper.
+# large multi-day .fit files. 200 MiB bounds an activity file and its gzip.
 _MAX_ACTIVITY_BYTES = 200 * 1024 * 1024
 _MAX_GZIP_BYTES = 200 * 1024 * 1024
 
-# Profile-import ZIPs can contain thousands of activity files. The
-# uncompressed/individual entry counts bound a profile import.
 _MAX_ZIP_BYTES = 500 * 1024 * 1024
 _MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 _MAX_FILES_SAME_TYPE = 2000
 
-#: A profile archive holds one original file per activity plus media, and the importer accepts up to this
-#: many entries, so no single extension can be capped lower than that.
+#: A profile archive holds one original file per activity plus media and the data entries, so it may hold this many
+#: entries, all of one extension if need be. The upload validator and the importer share the cap.
 MAX_PROFILE_ARCHIVE_ENTRIES = 100_000
+
+#: A profile archive's data is mostly the activity streams as JSON, so it may expand further than other archives.
+#: The upload byte cap and the compression-ratio cap still apply, and the importer reads one entry at a time.
+MAX_PROFILE_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
+
+#: Seconds checking a profile archive may take, per analysis pass and in all. The library's defaults end the check of
+#: an archive well below the entry cap, so these leave room for that many entries on a slow server.
+_PROFILE_ARCHIVE_ANALYSIS_SECONDS = 60.0
+_PROFILE_ARCHIVE_VALIDATION_SECONDS = 120.0
 
 # Default 20 MiB image cap from safeuploads is kept; explicitly
 # stated here so it appears alongside the other ceilings.
@@ -121,11 +127,8 @@ def _is_webp(data: bytes) -> bool:
     return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
 
 
-def _build_security_config(max_files_same_type: int = _MAX_FILES_SAME_TYPE) -> FileSecurityConfig:
+def _build_security_config() -> FileSecurityConfig:
     """Build a :class:`FileSecurityConfig` with the Endurain-specific limits.
-
-    Args:
-        max_files_same_type: Most entries of one extension an archive may hold.
 
     Returns:
         Configured instance with Endurain-specific limits applied.
@@ -137,7 +140,7 @@ def _build_security_config(max_files_same_type: int = _MAX_FILES_SAME_TYPE) -> F
         max_activity_file_size=_MAX_ACTIVITY_BYTES,
         max_gzip_size=_MAX_GZIP_BYTES,
         max_uncompressed_size=_MAX_UNCOMPRESSED_BYTES,
-        max_number_files_same_type=max_files_same_type,
+        max_number_files_same_type=_MAX_FILES_SAME_TYPE,
         # Strava bulk exports store activities as ``.fit.gz`` entries inside the ZIP.
         allow_nested_archives=True,
         enable_audit_logging=True,
@@ -151,10 +154,28 @@ def _build_security_config(max_files_same_type: int = _MAX_FILES_SAME_TYPE) -> F
 #: safe to share. Do **not** instantiate ``FileValidator`` elsewhere.
 file_validator: FileValidator = FileValidator(config=_build_security_config())
 
-#: Validator for a profile export archive, which may hold far more files of one type than a bulk import.
-_profile_archive_validator: FileValidator = FileValidator(
-    config=_build_security_config(max_files_same_type=MAX_PROFILE_ARCHIVE_ENTRIES)
-)
+
+def _build_profile_archive_config() -> FileSecurityConfig:
+    """Build the limits of a profile export archive, which holds far more entries and data than other uploads.
+
+    Returns:
+        The shared limits with the profile archive's entry, uncompressed-size and checking-time caps.
+    """
+    config = _build_security_config()
+    config.limits = replace(
+        config.limits,
+        max_zip_entries=MAX_PROFILE_ARCHIVE_ENTRIES,
+        max_total_entries_recursive=MAX_PROFILE_ARCHIVE_ENTRIES,
+        max_number_files_same_type=MAX_PROFILE_ARCHIVE_ENTRIES,
+        max_uncompressed_size=MAX_PROFILE_ARCHIVE_UNCOMPRESSED_BYTES,
+        zip_analysis_timeout=_PROFILE_ARCHIVE_ANALYSIS_SECONDS,
+        max_validation_time_seconds=_PROFILE_ARCHIVE_VALIDATION_SECONDS,
+    )
+    return config
+
+
+#: Validator for a profile export archive.
+_profile_archive_validator: FileValidator = FileValidator(config=_build_profile_archive_config())
 
 #: Structured audit logger backing the ``safeuploads.audit`` Python
 #: logger. Records validation start/success/failure events with a
@@ -283,8 +304,89 @@ def _validate_file(file: BinaryIO, filename: str, *, kind: UploadKind) -> str:
         raise domain_error from err
 
 
+# ---------------------------------------------------------------------------
+# XML activity files start with their declaration
+# ---------------------------------------------------------------------------
+
+_XML_ACTIVITY_EXTENSIONS = frozenset({".gpx", ".tcx"})
+_UTF8_BOM = b"\xef\xbb\xbf"
+_XML_DECLARATION = b"<?xml"
+# No encoding attribute: a document without a declaration is UTF-8 unless a byte order mark says otherwise.
+_XML_ADDED_DECLARATION = b'<?xml version="1.0"?>'
+_XML_WHITESPACE = b" \t\r\n"
+
+
+def _is_xml_activity(kind: UploadKind, filename: str) -> bool:
+    """Whether a file of ``kind`` named ``filename`` is a GPX or TCX activity."""
+    return kind is UploadKind.ACTIVITY and os.path.splitext(filename)[1].lower() in _XML_ACTIVITY_EXTENSIONS
+
+
+def _xml_prefix_fix(file: BinaryIO) -> tuple[int, int, bytes] | None:
+    """Find what to change so an XML activity file starts with its declaration.
+
+    The validator sniffs an XML file as plain text unless it starts with its
+    ``<?xml`` declaration, after an optional UTF-8 byte order mark, and the GPX
+    and TCX parsers refuse a declaration that is not first. Whitespace in front
+    of the declaration goes, and a document without one gets one in front of
+    its first markup. Anything else, and a file over the activity byte cap that
+    the validator rejects anyway, needs no change. The file is left at offset 0.
+
+    Args:
+        file: Seekable binary file opened for reading.
+
+    Returns:
+        ``(start, end, replacement)``: the byte range to replace and what to
+        put there, or ``None`` when the file needs no change.
+    """
+    size = file.seek(0, os.SEEK_END)
+    file.seek(0)
+    if size > _MAX_ACTIVITY_BYTES:
+        return None
+    start = len(_UTF8_BOM) if file.read(len(_UTF8_BOM)) == _UTF8_BOM else 0
+    file.seek(start)
+    end = start
+    while chunk := file.read(_STREAM_CHUNK_BYTES):
+        rest = chunk.lstrip(_XML_WHITESPACE)
+        end += len(chunk) - len(rest)
+        if rest:
+            break
+    file.seek(end)
+    # One byte past ``<?xml`` tells the declaration from a processing instruction such as ``<?xml-stylesheet``.
+    head = file.read(len(_XML_DECLARATION) + 1)
+    file.seek(0)
+    if head[: len(_XML_DECLARATION)] == _XML_DECLARATION and head[len(_XML_DECLARATION) :] in _XML_WHITESPACE:
+        return (start, end, b"") if end > start else None
+    if head.startswith(b"<"):
+        return start, end, _XML_ADDED_DECLARATION
+    return None
+
+
+def _apply_xml_prefix_fix(file: BinaryIO, fix: tuple[int, int, bytes]) -> None:
+    """Replace the byte range :func:`_xml_prefix_fix` found, in place, and rewind.
+
+    Args:
+        file: Seekable binary file opened for reading and writing.
+        fix: ``(start, end, replacement)`` from :func:`_xml_prefix_fix`.
+    """
+    start, end, replacement = fix
+    # The rest of the file moves left or right, so it is copied aside and written back after the replacement.
+    with tempfile.TemporaryFile() as rest:
+        file.seek(end)
+        shutil.copyfileobj(file, rest, _STREAM_CHUNK_BYTES)
+        file.seek(start)
+        file.write(replacement)
+        rest.seek(0)
+        shutil.copyfileobj(rest, file, _STREAM_CHUNK_BYTES)
+    file.truncate()
+    file.seek(0)
+    logger.info("Activity file rewritten to start with its XML declaration")
+
+
 def _validate_upload(file: UploadFile, *, kind: UploadKind) -> None:
     """Validate an upload and replace its filename with the sanitized one.
+
+    A GPX or TCX activity is first rewritten in the request's buffer to start
+    with its XML declaration (see :func:`_xml_prefix_fix`).
 
     Args:
         file: Incoming :class:`fastapi.UploadFile`.
@@ -293,6 +395,8 @@ def _validate_upload(file: UploadFile, *, kind: UploadKind) -> None:
     Raises:
         DomainError: As :func:`_validate_file`.
     """
+    if _is_xml_activity(kind, file.filename or "") and (fix := _xml_prefix_fix(file.file)) is not None:
+        _apply_xml_prefix_fix(file.file, fix)
     file.filename = _validate_file(file.file, file.filename or "", kind=kind)
 
 
@@ -305,7 +409,10 @@ def validate_local_file_sync(
     """Validate a file already on disk.
 
     Used for content that did not arrive as an upload, such as the inner payload
-    after decompressing a ``.gz`` activity.
+    after decompressing a ``.gz`` activity. A GPX or TCX activity is first
+    rewritten in place to start with its XML declaration (see
+    :func:`_xml_prefix_fix`), so call it only on the server's own working copy;
+    a file that needs no change is only read.
 
     Args:
         path: Filesystem path of the file to validate.
@@ -317,6 +424,12 @@ def validate_local_file_sync(
         DomainError: As :func:`_validate_file`.
     """
     actual_filename = filename or os.path.basename(os.fspath(path))
+    if _is_xml_activity(kind, actual_filename):
+        with open(path, "rb") as fh:
+            fix = _xml_prefix_fix(fh)
+        if fix is not None:
+            with open(path, "r+b") as fh:
+                _apply_xml_prefix_fix(fh, fix)
     with open(path, "rb") as fh:
         _validate_file(fh, actual_filename, kind=kind)
 
@@ -327,8 +440,7 @@ def validate_local_file_sync(
 
 
 def _resolve_upload_path(upload_dir: str, filename: str) -> Path:
-    """
-    Resolve an upload filename inside the target directory.
+    """Resolve an upload filename inside the target directory.
 
     Args:
         upload_dir: Trusted upload directory.
@@ -930,8 +1042,7 @@ def move_within(
 ) -> Path:
     """Move ``src`` into ``dest_dir`` as ``filename`` safely.
 
-    Replacement for the legacy ``move_file`` helper. The final
-    destination is always constrained to ``dest_dir``. When
+    The final destination is always constrained to ``dest_dir``. When
     ``src_base_dir`` is provided, the source path is also required
     to resolve under that trusted directory before the move.
 
@@ -1211,13 +1322,13 @@ MAX_ARCHIVE_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
 
 @dataclass(frozen=True)
 class ZipMember:
-    """One regular file inside an archive.
+    r"""One regular file inside an archive.
 
     Attributes:
         name: The member's path inside the archive, with ``/`` separators.
         size: Its uncompressed size in bytes.
         stored_name: The name the archive stores the member under, which opens it
-            (it keeps a ``\\`` the archive was written with).
+            (it keeps a ``\`` the archive was written with).
     """
 
     name: str

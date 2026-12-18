@@ -18,6 +18,8 @@
     "snowboard": "Snowboard",
     "windsurf": "Brettseilingsbrett",
     "waterSportsBoard": "Vannsportbrett",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Utstyr"
   },
   "actions": {

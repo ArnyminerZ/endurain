@@ -18,6 +18,8 @@
     "snowboard": "Lumilauta",
     "windsurf": "Purjelauta",
     "waterSportsBoard": "Vesiurheilulauta",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Varuste"
   },
   "actions": {

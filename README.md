@@ -1,9 +1,6 @@
 > [!WARNING]
 > **This is a personal fork of Endurain, for my own use only.** It carries extra changes that are not part of upstream, and **no support is offered to third parties**. Please do not open issues or pull requests here, and do not rely on its Docker image. **The only valid repository is the original one: [endurain-project/endurain](https://github.com/endurain-project/endurain).**
 
-> [!NOTE]
-> **Endurain is on a temporary feature freeze** - The project is not paused. The focus is shifting from new features to strengthening the foundations. More details [here](https://docs.endurain.com/blog/2026/05/23/pausing-new-features-so-endurain-can-keep-growing/)
-
 <div align="center">
   <img src="logo/brand_logo_dark_theme.png" width="128" height="128">
 
@@ -49,7 +46,7 @@ Experience Endurain without installation:
 Endurain is a self-hosted fitness tracking service designed to give users full control over their data and hosting environment. It's similar to Strava but focused on privacy and customization. Built with:
 
 - **Frontend:** Vue.js 3 with TypeScript, Tailwind CSS and shadcn-vue components, with Pinia and TanStack Query for state management
-- **Backend:** Python FastAPI, Alembic, SQLAlchemy, stravalib and python-garminconnect for Strava and Garmin Connect integration, gpxpy, tcxreader and fitdecode for .gpx, .tcx and .fit file import respectively
+- **Backend:** Python FastAPI, Alembic, SQLAlchemy, stravalib and python-garminconnect for Strava and Garmin Connect integration, fitdecode for .fit file import, and Endurain's own streaming decoders (on defusedxml) for .gpx and .tcx
 - **Database:** PostgreSQL for efficient data management
 - **Integrations:** Supports Strava and Garmin Connect. Manual upload of activities using .gpx, .tcx and .fit files are also supported
 

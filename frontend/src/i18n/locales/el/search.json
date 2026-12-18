@@ -22,7 +22,10 @@
     "rowing": "Κωπηλασία & κωπηλασία με κουπί",
     "winterSports": "Χειμερινά αθλήματα",
     "waterSports": "Θαλάσσια αθλήματα",
-    "skating": "Πατινάζ"
+    "skating": "Πατινάζ",
+    "climbing": "Climbing",
+    "fitness": "Γυμναστήριο & fitness",
+    "multisport": "Πολυάθλημα"
   },
   "idle": {
     "title": "Αναζήτηση στο Endurain",

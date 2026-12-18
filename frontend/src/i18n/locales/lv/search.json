@@ -22,7 +22,10 @@
     "rowing": "Airēšana un irkļošana",
     "winterSports": "Ziemas sports",
     "waterSports": "Ūdens sports",
-    "skating": "Slīdošana"
+    "skating": "Slīdošana",
+    "climbing": "Climbing",
+    "fitness": "Trenažieru zāle un fitness",
+    "multisport": "Multisports"
   },
   "idle": {
     "title": "Meklēt Endurain",

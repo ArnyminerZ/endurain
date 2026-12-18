@@ -22,7 +22,10 @@
     "rowing": "Canotaj și caiac-canoe",
     "winterSports": "Sporturi de iarnă",
     "waterSports": "Sporturi nautice",
-    "skating": "Patinaj"
+    "skating": "Patinaj",
+    "climbing": "Climbing",
+    "fitness": "Sală și fitness",
+    "multisport": "Multisport"
   },
   "idle": {
     "title": "Caută în Endurain",

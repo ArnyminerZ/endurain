@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response, Security, status
 
 import core.dependencies as core_dependencies
+import core.idempotency as core_idempotency
 import core.location as core_location
 import core.pagination as core_pagination
 import core.rate_limit as core_rate_limit
@@ -21,7 +22,7 @@ router = APIRouter()
     "/sessions",
     response_model=live_tracking_schema.LiveSessionStarted,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Security(auth_dependencies.check_scopes, scopes=["live:write"])],
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["live:write"]), core_idempotency.Idempotent],
 )
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def start_session(
@@ -139,7 +140,7 @@ def list_contacts(
     "/contacts",
     response_model=live_tracking_schema.LiveContactRead,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Security(auth_dependencies.check_scopes, scopes=["live:write"])],
+    dependencies=[Security(auth_dependencies.check_scopes, scopes=["live:write"]), core_idempotency.Idempotent],
 )
 @core_rate_limit.limiter.limit(core_rate_limit.WRITE)
 def add_contact(

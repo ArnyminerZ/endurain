@@ -28,14 +28,17 @@ class TestTimezoneCanonicalization:
 
 
 class TestActivitySummaryRead:
-    """The list item is the full read less the two heavy fields."""
+    """The list item is the full read less the two fields only the single read carries."""
 
-    def test_has_every_field_of_the_full_read_except_the_heavy_two(self):
+    def test_has_every_field_of_the_full_read_except_the_notes_and_the_sources(self):
         full = set(activity_schema.ActivityRead.model_fields)
-        assert set(activity_schema.ActivitySummaryRead.model_fields) == full - {"private_notes", "import_info"}
+        assert set(activity_schema.ActivitySummaryRead.model_fields) == full - {"private_notes", "sources"}
 
-    def test_the_request_shape_keeps_the_heavy_two(self):
-        assert {"private_notes", "import_info"} <= set(activity_schema.ActivityBase.model_fields)
+    def test_the_request_shape_keeps_the_notes_and_never_takes_the_sources(self):
+        assert "private_notes" in activity_schema.ActivityBase.model_fields
+        assert "sources" not in activity_schema.ActivityBase.model_fields
+        assert "sources" not in activity_schema.ActivityEdit.model_fields
+        assert "import_info" not in activity_schema.ActivityRead.model_fields
 
 
 class TestActivityEditNotNullColumns:
@@ -126,3 +129,17 @@ class TestActivityEditName:
     @pytest.mark.parametrize("name", ["Morning run", "می‌خواهم", "👨‍👩‍👧"])
     def test_an_ordinary_name_is_kept(self, name):
         assert activity_schema.ActivityEdit(name=name).name == name
+
+
+class TestActivityEditLongText:
+    """A client-sent description or note fits its column once sanitized, so storing it never cuts it."""
+
+    @pytest.mark.parametrize("field", ["description", "private_notes"])
+    def test_text_that_escaping_lengthens_past_the_limit_is_refused(self, field):
+        with pytest.raises(ValidationError):
+            activity_schema.ActivityEdit(**{field: "&" * 2500})
+
+    @pytest.mark.parametrize("field", ["description", "private_notes"])
+    def test_text_that_fits_once_sanitized_is_kept(self, field):
+        text = "Fish & chips " + "a" * 2400
+        assert getattr(activity_schema.ActivityEdit(**{field: text}), field) == text

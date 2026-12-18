@@ -18,6 +18,8 @@
     "snowboard": "Snowboard",
     "windsurf": "Prancha de windsurf",
     "waterSportsBoard": "Prancha de desportos aquáticos",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Equipamento"
   },
   "actions": {

@@ -18,6 +18,8 @@
     "snowboard": "Snovbords",
     "windsurf": "Vindsērfinga dēlis",
     "waterSportsBoard": "Ūdenssporta dēlis",
+    "harness": "Climbing harness",
+    "climbingShoes": "Climbing shoes",
     "unknown": "Inventārs"
   },
   "actions": {

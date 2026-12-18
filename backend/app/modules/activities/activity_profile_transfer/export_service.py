@@ -1,14 +1,15 @@
 """Activity collection for the profile data export.
 
 Streams the user's activities and their components (laps, sets, streams, workout steps, media
-records, file-global records) into the export archive a page or batch at a time, so memory stays
-bounded however many activities the user has. The retained source files and the media blobs are
-read from storage after the export's read transaction is committed.
+records) into the export archive a page, a batch or an activity at a time, so memory stays bounded
+however many activities the user has. The retained source files and the media blobs are read from
+storage after the export's read transaction is committed.
 """
 
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 
+import jasil.providers as platform_providers
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -51,8 +52,6 @@ def export_profile(ctx: users_profile_contracts.ProfileExportContext) -> users_p
     else:
         logger.debug("No activities found for the user", extra=core_logger.context(user_id=ctx.user_id))
 
-    _write_global_components(ctx)
-
     if not activity_ids:
         return None
 
@@ -75,9 +74,8 @@ def _report_zero_counts(counts: dict[str, int]) -> None:
     counts["activity_files"] = 0
     counts["media"] = 0
     for contributor in activities_contributor_registry.profile_activity_contributors():
-        counts[contributor.count_key] = 0
-    for global_contributor in activities_contributor_registry.profile_global_contributors():
-        counts[global_contributor.count_key] = 0
+        if contributor.export is not None:
+            counts[contributor.count_key] = 0
 
 
 def _iter_activity_batches(
@@ -105,18 +103,6 @@ def _iter_activity_batches(
         yield batch
 
 
-def _write_global_components(ctx: users_profile_contracts.ProfileExportContext) -> None:
-    """Write the file-global activity package records once.
-
-    Args:
-        ctx: The export context.
-    """
-    for contributor in activities_contributor_registry.profile_global_contributors():
-        records = contributor.export(ctx.db)
-        ctx.archive.write_json(contributor.archive_path, records)
-        ctx.counts[contributor.count_key] = len(records)
-
-
 def _get_activities_batch(
     user_id: uuid.UUID, offset: int, limit: int, db: Session
 ) -> list[activity_schema.ActivityRead]:
@@ -129,140 +115,83 @@ def _get_activities_batch(
         db: Database session.
 
     Returns:
-        List of activity objects for the batch.
+        List of activity objects for the batch, without their sources.
     """
     # Convert offset to page number (1-based indexing)
     page_number = (offset // limit) + 1
 
-    return activity_integration.list_user_activities_page(
+    activities = activity_integration.list_user_activities_page(
         user_id,
         db,
         page_number=page_number,
         num_records=limit,
     )
+    # The sources have an archive entry of their own.
+    return [activity.model_copy(update={"sources": []}) for activity in activities]
 
 
 def _write_activity_components(
     ctx: users_profile_contracts.ProfileExportContext, activity_ids: list[uuid.UUID]
 ) -> None:
-    """Write the activity-scoped components, a batch of activities at a time.
+    """Write the activity-scoped components.
+
+    Large components are written as parts, an activity at a time; small ones are read a batch of
+    activities at a time and written as one entry.
 
     Args:
         ctx: The export context.
         activity_ids: IDs of the exported activities.
     """
-    # Smaller batches for components
-    batch_size = ctx.batch_size // 2
-
     for contributor in activities_contributor_registry.profile_activity_contributors():
-        # Large splittable components are written in chunks during collection
+        if contributor.export is None:
+            continue
         if contributor.split:
-            _write_component_chunked(
-                ctx, contributor.count_key, contributor.archive_path, contributor.export, activity_ids, batch_size
+            _write_component_split(
+                ctx, contributor.count_key, contributor.archive_path, contributor.export, activity_ids
             )
         else:
             _write_component_simple(
-                ctx, contributor.count_key, contributor.archive_path, contributor.export, activity_ids, batch_size
+                ctx,
+                contributor.count_key,
+                contributor.archive_path,
+                contributor.export,
+                activity_ids,
+                # Smaller batches than the activities' own pages
+                batch_size=ctx.batch_size // 2,
             )
 
 
-def _chunk_path(base_filename: str, file_counter: int) -> str:
-    """Name one part of a split component entry.
-
-    Args:
-        base_filename: Archive path of the unsplit entry.
-        file_counter: Index of the part.
-
-    Returns:
-        The part's archive path.
-    """
-    return f"{base_filename.removesuffix('.json')}_{file_counter:03d}.json"
-
-
-def _write_component_chunked(
+def _write_component_split(
     ctx: users_profile_contracts.ProfileExportContext,
     component_key: str,
     base_filename: str,
     export: Callable[[list[uuid.UUID], Session], Sequence[BaseModel]],
     activity_ids: list[uuid.UUID],
-    batch_size: int,
 ) -> None:
-    """Write a large component in chunks.
+    """Write a split component in parts, reading one activity at a time.
+
+    Only the activity being written is held, so memory is bounded by the largest activity rather than the
+    component. The archive decides where a part ends.
 
     Args:
         ctx: The export context.
         component_key: Component type identifier.
-        base_filename: Base name for output files.
+        base_filename: Archive path of the unsplit entry.
         export: Reads the component's records for some activities.
         activity_ids: List of activity IDs.
-        batch_size: Number of items per batch.
     """
-    chunk_buffer: list[BaseModel] = []
-    file_counter = 0
-    max_items_per_file = batch_size
-    total_items = 0
 
-    for i in range(0, len(activity_ids), batch_size):
-        batch_ids = activity_ids[i : i + batch_size]
+    def read_activities() -> Iterator[Sequence[BaseModel]]:
+        """Yield the component's records, one activity's at a time."""
+        for index, activity_id in enumerate(activity_ids, 1):
+            ctx.check_memory(f"{component_key} activity {index}")
+            yield export([activity_id], ctx.db)
 
-        ctx.check_memory(f"{component_key} batch {i // batch_size + 1}")
-
-        data = export(batch_ids, ctx.db)
-        if data:
-            chunk_buffer.extend(data)
-            total_items += len(data)
-
-            # Write chunks to the archive when the buffer reaches max size
-            while len(chunk_buffer) >= max_items_per_file:
-                chunk_to_write = chunk_buffer[:max_items_per_file]
-                chunk_buffer = chunk_buffer[max_items_per_file:]
-
-                ctx.archive.write_json(_chunk_path(base_filename, file_counter), chunk_to_write)
-                file_counter += 1
-
-                logger.debug(
-                    "Written a chunk of component items",
-                    extra=core_logger.context(
-                        file_counter=file_counter, component_key=component_key, count=len(chunk_to_write)
-                    ),
-                )
-
-        logger.debug(
-            "Processed a component batch",
-            extra=core_logger.context(
-                component_key=component_key, batch_number=i // batch_size + 1, count=len(batch_ids)
-            ),
-        )
-
-    # Write remaining data in buffer
-    if chunk_buffer:
-        if file_counter == 0:
-            # Only one chunk, use original filename
-            ctx.archive.write_json(base_filename, chunk_buffer)
-            logger.debug(
-                "Written component items to a single file",
-                extra=core_logger.context(count=len(chunk_buffer), component_key=component_key),
-            )
-        else:
-            # Multiple chunks, write with numbered filename
-            ctx.archive.write_json(_chunk_path(base_filename, file_counter), chunk_buffer)
-            file_counter += 1
-            logger.debug(
-                "Written the final chunk of component items",
-                extra=core_logger.context(component_key=component_key, count=len(chunk_buffer)),
-            )
-
-    if total_items == 0:
-        # Write empty file for component type
-        ctx.archive.write_json(base_filename, [])
-        logger.debug(
-            "No component data found, written an empty file", extra=core_logger.context(component_key=component_key)
-        )
-    else:
-        logger.debug(
-            "Written component items to files",
-            extra=core_logger.context(total_items=total_items, component_key=component_key, file_counter=file_counter),
-        )
+    total_items = ctx.archive.write_json_parts(base_filename, read_activities())
+    logger.debug(
+        "Written component items to the archive",
+        extra=core_logger.context(component_key=component_key, total_items=total_items),
+    )
     ctx.counts[component_key] = total_items
 
 
@@ -314,32 +243,32 @@ def _write_activity_files(ctx: users_profile_contracts.ProfileExportContext, act
     """Write each activity's retained source file into the archive.
 
     Reads the files through the platform ``StorageProvider`` (local disk or object storage) and writes
-    each under ``activity_files/{activity_id}{ext}``.
+    each under ``activity_files/{activity_id}{ext}``. Activities that share a file row (the several activities of one
+    multi-activity file) each get an entry, so the archive layout does not depend on how files are stored.
 
     Args:
         ctx: The export context.
         activity_ids: IDs of the exported activities.
+
+    Raises:
+        OSError: When the archive cannot be written, so the export fails instead of ending partial.
+        StorageBackendUnavailableError: When storage cannot be read, so the export job fails or is retried instead
+            of leaving out a file that exists. A file that is absent is skipped.
     """
-    for activity_id in activity_ids:
-        try:
-            stored = activity_file_storage_integration.get_activity_file(activity_id, ctx.storage)
+    for start in range(0, len(activity_ids), ctx.batch_size):
+        batch = activity_ids[start : start + ctx.batch_size]
+        file_ids = activity_integration.get_file_ids(batch, ctx.db)
+        refs = activity_file_storage_integration.resolve_refs(list(set(file_ids.values())), ctx.db)
+        # End the read transaction: the storage reads below must not hold a connection.
+        ctx.db.rollback()
+        for activity_id in batch:
+            ref = refs.get(file_ids[activity_id]) if activity_id in file_ids else None
+            stored = activity_file_storage_integration.read_file(activity_id, ref, ctx.storage)
             if stored is None:
                 continue
-            key, data = stored
-            ctx.archive.write_bytes(f"{constants.ACTIVITY_FILES_FOLDER}{key}", data)
+            extension, data = stored
+            ctx.archive.write_bytes(f"{constants.ACTIVITY_FILES_FOLDER}{activity_id}{extension}", data)
             ctx.counts["activity_files"] += 1
-        except OSError as err:
-            logger.warning(
-                "Failed to add activity file", exc_info=err, extra=core_logger.context(activity_id=activity_id)
-            )
-            continue
-        except Exception as err:
-            logger.warning(
-                "Unexpected error adding activity file",
-                exc_info=err,
-                extra=core_logger.context(activity_id=activity_id),
-            )
-            continue
 
 
 def _write_activity_media(ctx: users_profile_contracts.ProfileExportContext, activity_ids: list[uuid.UUID]) -> None:
@@ -357,7 +286,7 @@ def _write_activity_media(ctx: users_profile_contracts.ProfileExportContext, act
     for activity_id in activity_ids:
         try:
             blobs = activity_media_integration.list_media_blobs(activity_id, ctx.storage)
-        except Exception as err:
+        except platform_providers.StorageBackendUnavailableError as err:
             logger.warning(
                 "Failed to list media for activity",
                 exc_info=err,
@@ -366,9 +295,5 @@ def _write_activity_media(ctx: users_profile_contracts.ProfileExportContext, act
             continue
 
         for key, data in blobs:
-            try:
-                ctx.archive.write_bytes(f"{constants.ACTIVITY_MEDIA_FOLDER}{key}", data)
-                ctx.counts["media"] += 1
-            except Exception as err:
-                logger.warning("Unexpected error adding media file", exc_info=err, extra=core_logger.context(key=key))
-                continue
+            ctx.archive.write_bytes(f"{constants.ACTIVITY_MEDIA_FOLDER}{key}", data)
+            ctx.counts["media"] += 1

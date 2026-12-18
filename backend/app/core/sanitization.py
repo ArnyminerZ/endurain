@@ -1,9 +1,9 @@
-"""
-Sanitization utilities for user-generated content.
+"""Sanitization utilities for user-generated content.
 
 Provides functions to sanitize markdown and HTML content
-to prevent XSS attacks while preserving safe formatting, and to
-escape search text before it goes into a SQL ``LIKE`` pattern.
+to prevent XSS attacks while preserving safe formatting, to
+escape search text before it goes into a SQL ``LIKE`` pattern, and to
+match search text case-insensitively in SQL.
 
 Backed by ``nh3`` (Rust ``ammonia``) rather than ``bleach``, which is
 unmaintained. Beyond maintenance, ``nh3`` validates attribute *values* and not
@@ -13,6 +13,7 @@ only their names: ``bleach`` let ``<a href="javascript:...">`` through, because
 """
 
 import nh3
+from sqlalchemy import ColumnElement, SQLColumnExpression, String, func, literal, literal_column
 
 # Allowed HTML tags for markdown content
 ALLOWED_TAGS = {
@@ -54,13 +55,20 @@ ALLOWED_ATTRIBUTES = {
 # ``vbscript:``, ``file:`` — has the attribute dropped.
 ALLOWED_URL_SCHEMES = {"http", "https", "mailto"}
 
+#: The PostgreSQL ICU collation (created by an Alembic revision) that compares text case-insensitively at the
+#: secondary level: ``Σ`` equals ``ς``, composed equals decomposed, accents and ``ß`` stay different.
+CASE_INSENSITIVE_COLLATION = "case_insensitive"
+
+#: PostgreSQL's predefined root-locale ICU collation, which lower-cases every script (the database's own collation
+#: may be ``C``, which lower-cases only ASCII).
+_ICU_ROOT_COLLATION = "und-x-icu"
+
 # Maximum length for markdown fields
 MAX_MARKDOWN_LENGTH = 2500
 
 
 def sanitize_markdown(content: str | None) -> str | None:
-    """
-    Sanitize markdown content to prevent XSS attacks.
+    """Sanitize markdown content to prevent XSS attacks.
 
     Strips dangerous HTML tags and attributes while preserving
     safe markdown formatting elements.
@@ -69,8 +77,8 @@ def sanitize_markdown(content: str | None) -> str | None:
         content: The raw markdown/HTML content to sanitize.
 
     Returns:
-        Sanitized content safe for storage and display,
-        or None if input is None.
+        Sanitized content safe for storage and display, at most
+        :data:`MAX_MARKDOWN_LENGTH` characters, or None if input is None.
     """
     if content is None:
         return None
@@ -78,9 +86,39 @@ def sanitize_markdown(content: str | None) -> str | None:
     if not isinstance(content, str):
         return None
 
-    # Strip content that exceeds max length
-    content = content[:MAX_MARKDOWN_LENGTH]
+    # Cleaning drops markup but escapes text (``&`` becomes ``&amp;``), so the
+    # cleaned length is not the input length. Double a prefix from the limit
+    # until its cleaned form no longer fits, then binary search below it: only
+    # prefixes up to about twice the kept length are cleaned, however long the
+    # input. The cleaned length does not strictly grow with the prefix (a cut
+    # inside a tag drops it, unclosed tags gain closing tags), so the result
+    # always fits but can be a little shorter than the longest prefix that does.
+    fits, too_long = 0, MAX_MARKDOWN_LENGTH
+    while too_long < len(content) and len(clean_markdown(content[:too_long])) <= MAX_MARKDOWN_LENGTH:
+        fits, too_long = too_long, too_long * 2
+    if too_long >= len(content):
+        cleaned = clean_markdown(content)
+        if len(cleaned) <= MAX_MARKDOWN_LENGTH:
+            return cleaned
+        too_long = len(content)
+    while too_long - fits > 1:
+        middle = (fits + too_long) // 2
+        if len(clean_markdown(content[:middle])) <= MAX_MARKDOWN_LENGTH:
+            fits = middle
+        else:
+            too_long = middle
+    return clean_markdown(content[:fits])
 
+
+def clean_markdown(content: str) -> str:
+    """Return markdown content with only the allowed tags, attributes and URL schemes.
+
+    Args:
+        content: The raw markdown/HTML content.
+
+    Returns:
+        The cleaned content.
+    """
     return nh3.clean(
         content,
         tags=ALLOWED_TAGS,
@@ -91,8 +129,7 @@ def sanitize_markdown(content: str | None) -> str | None:
 
 
 def sanitize_attribution(content: str | None) -> str | None:
-    """
-    Sanitize attribution text to prevent XSS attacks.
+    """Sanitize attribution text to prevent XSS attacks.
 
     Allows only <a> tags with safe attributes for
     attribution links.
@@ -133,3 +170,37 @@ def escape_like(term: str) -> str:
         Escaped search term safe for use inside a ``LIKE`` pattern.
     """
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _folded(text: SQLColumnExpression[str | None]) -> ColumnElement[str]:
+    """Return ``text`` lower-cased by ICU, with every final sigma made a plain one, in NFKC normal form.
+
+    It is normalized before lower-casing, so that a compatibility form lower-cases like its plain one, and again
+    after, because lower-casing can leave a letter decomposed (``J`` with a combining caron lower-cases to ``j``
+    and the caron, where the stored ``ǰ`` is one code point).
+    """
+    nfkc: ColumnElement[str] = literal_column("NFKC")
+    lowered = func.lower(func.normalize(text, nfkc).collate(_ICU_ROOT_COLLATION))
+    return func.normalize(func.translate(lowered, "\u03c2", "\u03c3"), nfkc)
+
+
+def contains_ignoring_case(column: SQLColumnExpression[str | None], term: str) -> ColumnElement[bool]:
+    """Match the rows whose ``column`` contains ``term``, ignoring case and Unicode form.
+
+    Both sides are folded the same way in SQL, so they compare much as :data:`CASE_INSENSITIVE_COLLATION` does:
+    ``Σ`` matches ``ς``, composed matches decomposed and full-width matches ASCII, while accents and ``ß`` against
+    ``ss`` stay different. PostgreSQL before 18 refuses ``LIKE`` on that nondeterministic collation, so the search
+    folds instead. ``%`` and ``_`` in the term match literally, and a ``NULL`` column matches nothing.
+
+    Unlike the collation, the match is on code points, so a term that ends on a base letter also matches that letter
+    when it carries a combining mark with no composed form: ``İ`` lower-cases to ``i`` and a combining dot, so ``i``
+    finds ``İstanbul``. Nickname equality and uniqueness use the collation and keep the two apart.
+
+    Args:
+        column: The text column to search.
+        term: The search text, as the user typed it.
+
+    Returns:
+        The condition.
+    """
+    return func.strpos(_folded(column), _folded(literal(term, String))) > 0

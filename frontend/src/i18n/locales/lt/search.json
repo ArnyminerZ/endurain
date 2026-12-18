@@ -22,7 +22,10 @@
     "rowing": "Irklavimas ir irklenčių sportas",
     "winterSports": "Žiemos sportas",
     "waterSports": "Vandens sportas",
-    "skating": "Čiuožimas"
+    "skating": "Čiuožimas",
+    "climbing": "Climbing",
+    "fitness": "Sporto salė ir fitnesas",
+    "multisport": "Kelių sporto šakų"
   },
   "idle": {
     "title": "Ieškoti Endurain",
